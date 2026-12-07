@@ -946,8 +946,10 @@ aside{height:68px;min-height:68px;padding:0 18px!important;gap:12px!important;al
 aside .brand{padding:4px 8px!important;border-radius:10px!important;background:#fff!important}
 aside .brand img{height:30px!important}
 aside .ver{display:inline-flex!important;align-items:center;background:transparent!important;border:1px solid #ffffff2e;color:#9fb8ad;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:99px;letter-spacing:.03em}
-aside #mods{flex:1 1 0!important;min-width:0;display:flex!important;justify-content:center;align-items:center!important;gap:6px!important;padding:0!important;overflow:visible!important}
-aside #mods button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:0 0 auto!important;min-width:84px!important;max-width:none!important;height:56px;padding:5px 10px 4px!important;border-radius:12px!important;border:0!important;background:transparent!important;white-space:nowrap!important;transition:background .15s}
+aside #mods{flex:1 1 0!important;min-width:0;display:flex!important;justify-content:flex-start;align-items:center!important;gap:6px!important;padding:0!important;overflow:hidden!important}
+aside #mods>button:first-child{margin-left:auto!important}aside #mods>button:last-of-type{margin-right:auto!important}
+aside #mods button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:0 0 auto!important;min-width:76px!important;max-width:none!important;height:56px;padding:5px 10px 4px!important;border-radius:12px!important;border:0!important;background:transparent!important;white-space:nowrap!important;transition:background .15s}
+aside #mods button[hidden]{display:none!important}
 aside #mods button:hover{background:#ffffff14!important}
 aside #mods button .dcr{position:relative;display:flex;align-items:center;justify-content:center;gap:0}
 aside #mods button .dc{width:30px!important;height:30px!important;font-size:15px!important;background:var(--mc)!important;box-shadow:none!important}
