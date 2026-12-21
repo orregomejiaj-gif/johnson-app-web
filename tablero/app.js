@@ -1735,14 +1735,24 @@ const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('metas',1);r.onupgrade
 async function copia(modo,k,v){try{const d=await db();return await new Promise((ok,no)=>{const st=d.transaction('f',modo==='get'?'readonly':'readwrite').objectStore('f'),r=modo==='get'?st.get(k):modo==='put'?st.put(v,k):st.clear();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){console.warn(e)}}
 const conectado=()=>{$('#open').textContent='Actualizar ahora';$('#salir').hidden=false};
 const aviso=(t,p)=>{$('#empty h3').textContent=t;$('#empty p').textContent=p};
+async function puente(){
+  let t='';try{t=sessionStorage.getItem('nb_sso')||'';sessionStorage.removeItem('nb_sso')}catch(e){}
+  if(!t)return'';
+  try{const r=await fetch(SERV(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({accion:'sso',jwt:t})}),d=await r.json();
+    if(d&&d.ok&&d.token){store.set('clave',d.token);return d.token}
+    PUENTE_MSG=({sin_acceso:'Su usuario no tiene acceso al tablero comercial. Pida a Coordinación que lo habilite.',sin_cedula:'Su cédula aún no está registrada en Producción. Pida a Coordinación que la cargue.'})[d&&d.error]||''
+  }catch(e){}
+  return'';
+}
+let PUENTE_MSG='';
 async function arrancar(){
   if(SERV()){document.body.classList.add('auto');aviso('Cargando la información…','Se conecta automáticamente. La primera vez puede tardar un minuto.')}
   const s=store.get('tk',null),a=await copia('get','act'),h=await copia('get','his'),k=await copia('get','car');
   if(a&&await load(new File([a.blob],a.name))){vistos.act=a.ver;$('#salir').hidden=false;if(h&&await loadHist(new File([h.blob],h.name)))vistos.his=h.ver;if(k&&await loadCartera(new File([k.blob],k.name)))vistos.car=k.ver;
     status(`Datos guardados del ${new Date(a.fecha).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})}.${SERV()?'':' Pulse Conectar Drive para actualizar.'}`)}
   if(SERV()){
-    if((clave=claveEnlace())){status('Conectando…');sincronizar()}
-    else{status('Ingrese con su cédula y clave');pantallaLogin('')}
+    if((clave=claveEnlace()||await puente())){status('Conectando…');sincronizar()}
+    else{status('Ingrese con su cédula y clave');pantallaLogin(PUENTE_MSG)}
   }
   else if(s&&s.exp>Date.now()){token=s.t;conectado();sincronizar()}
 }
