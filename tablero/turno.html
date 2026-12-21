@@ -1,29 +1,128 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Distribuciones Johnson · Mi turno</title>
-<style>body{font:16px system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f6f5;color:#1c2b27}.c{max-width:380px;padding:26px;text-align:center}.c img{width:150px;margin-bottom:10px}.m{color:#d03b3b}a{color:#0f6b52;font-weight:600}</style></head>
-<body><div class="c"><img src="logo.jpg" alt="Distribuciones Johnson"><h3>Abriendo su turno…</h3><p id="m">Verificando su ingreso</p><p id="v" hidden><a href="../">← Volver al portal Johnson</a></p></div>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Mi turno · Distribuciones Johnson</title><link rel="icon" href="logo.jpg">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f5f4;color:#17241f}
+header{background:#0d3b2e;color:#fff;padding:14px 16px;text-align:center}header img{width:min(240px,70vw);height:auto;background:#fff;border-radius:12px;padding:8px 14px;display:block;margin:0 auto 6px}header h1{font-size:18px;margin:0}
+main{max-width:560px;margin:0 auto;padding:14px}.card{background:#fff;border:1px solid #dde4e1;border-radius:14px;padding:16px;margin-bottom:12px}
+#quien{font-size:15px;color:#5d6b66}#quien b{color:#17241f;font-size:18px;display:block}
+#gps{border-left:6px solid #eda100}#gps.ok{border-left-color:#008300}#gps.mal{border-left-color:#d03b3b}#gps b{display:block}#gps small{color:#5d6b66}
+#turno{border-left:6px solid #9aa5a1}#turno.en{border-left-color:#008300}#turno.pausa{border-left-color:#eda100}#tt{display:block;font-size:19px}#td{color:#5d6b66;display:block;margin-top:2px;font-size:14px}
+.tb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.tb button{font:inherit;font-weight:700;border-radius:12px;border:0;padding:16px 10px;background:#e6ece9;color:#17241f}.tb button.una,.tb button.fin{grid-column:1/-1}.tb button.una{background:#0f6b52;color:#fff;font-size:18px;padding:20px}.tb button.fin{background:#b02a2a;color:#fff}.tb button:disabled{opacity:.45}
+#aviso{font-size:13px;color:#5d6b66;margin:12px 0 0}
+.m{color:#b02a2a;font-weight:600}.nota{font-size:13px;color:#5d6b66}
+.enl{display:block;text-align:center;font-weight:700;color:#0f6b52;text-decoration:none;padding:12px;border:1px solid #c3cbc8;border-radius:12px;background:#fff;margin-bottom:10px}
+</style></head>
+<body>
+<header><img src="logo.jpg" alt="Distribuciones Johnson, desde 1993"><h1>Mi turno</h1></header>
+<main>
+<div class="card" id="est"><b id="em">Abriendo su turno…</b><p id="ed" class="nota">Verificando su ingreso.</p><p id="ev" hidden><a class="enl" href="../">← Volver al portal Johnson</a></p></div>
+<div id="panel" hidden>
+<div class="card" id="quien">Turno de<b id="nom"></b></div>
+<div class="card" id="gps"><b id="gpst">Buscando su ubicación…</b><small id="gpsd">Se toma sola. La primera vez, toque “Permitir” cuando el celular pregunte.</small></div>
+<div class="card" id="turno"><b id="tt">Fuera de turno</b><small id="td"></small><div class="tb" id="tbot"></div><p id="aviso"></p></div>
+<a class="enl" id="irv" href="visita.html">📍 Registrar una visita a un cliente</a>
+<a class="enl" href="../">← Volver al portal Johnson</a>
+<p class="nota">Su ubicación se recibe únicamente mientras está «En turno». En break, almuerzo o fuera de turno no se toma ni se envía.</p>
+</div>
+</main>
 <script src="config.js?v=5"></script>
 <script>
+'use strict';
+const $=s=>document.querySelector(s),SERV=(window.CONFIG||{}).servicio||'';
+const leer=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},guardar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const sn=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const post=async d=>{const r=await fetch(SERV,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)});if(!r.ok)throw new Error('red');return r.json()};
+const T={est:'Fuera de turno',desde:'',ult:0,wl:null,nom:'',clave:''};
+let pos=null,vigia=null,reintento=null;
+function falla(t){$('#em').textContent='No se pudo abrir su turno';$('#em').className='m';$('#ed').textContent=t;$('#ev').hidden=false}
+function gps(cls,t,d){$('#gps').className='card '+cls;$('#gpst').textContent=t;$('#gpsd').textContent=d}
+/* ubicación: se sigue en vivo y se reintenta sola */
+function ubicar(){
+  clearTimeout(reintento);
+  if(!navigator.geolocation)return gps('mal','Este celular no permite leer la ubicación','Use Chrome o Safari actualizados.');
+  if(vigia!==null)navigator.geolocation.clearWatch(vigia);
+  if(!pos)gps('','Buscando su ubicación…','Se toma sola. La primera vez, toque “Permitir” cuando el celular pregunte.');
+  vigia=navigator.geolocation.watchPosition(p=>{pos=p;const m=Math.round(p.coords.accuracy);
+    gps(m<=100?'ok':'',m<=100?'✓ Ubicación lista':'Ubicación aproximada: mejora en un sitio abierto',`Precisión ±${m} m · ${new Date(p.timestamp).toLocaleTimeString('es-CO')}`);
+    if(T.est==='En turno')ping(p)},
+    e=>{if(e.code===1){pos=null;gps('mal','Falta permitir la ubicación','El celular la tiene bloqueada para esta página. Toque el candado junto a la dirección, elija Ubicación → Permitir y vuelva aquí.')}
+      else if(!pos)gps('mal','Todavía sin ubicación','Encienda el GPS. Se sigue intentando solo.');
+      reintento=setTimeout(ubicar,8000)},
+    {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){ubicar();refrescar().then(vaciar)}});
+navigator.permissions?.query({name:'geolocation'}).then(p=>p.onchange=ubicar).catch(()=>{});
+const cola=()=>leer('colaTurno',[]);
+function pintar(){
+  const e=T.est,c=$('#turno');c.className='card '+(e==='En turno'?'en':e==='Fuera de turno'?'':'pausa');
+  $('#tt').textContent=e==='En turno'?'🟢 En turno · compartiendo ubicación':e==='Break'?'⏸ En break · ubicación en pausa':e==='Almuerzo'?'🍽 En almuerzo · ubicación en pausa':'Fuera de turno';
+  $('#td').textContent=e==='Fuera de turno'?'Marque “Iniciar turno” al comenzar sus labores.':(T.desde?'Turno desde '+T.desde.slice(11,16):'')+(e==='En turno'&&T.ult?' · última señal '+new Date(T.ult).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}):'');
+  const b=(ev,t,cls)=>`<button type="button" data-ev="${ev}" class="${cls||''}">${t}</button>`;
+  $('#tbot').innerHTML=e==='Fuera de turno'?b('inicio','▶ Iniciar turno','una'):e==='En turno'?b('break','⏸ Break')+b('almuerzo','🍽 Almuerzo')+b('fin','⏹ Fin de turno','fin'):b('reanudar','▶ Volver a labores','una')+b('fin','⏹ Fin de turno','fin');
+  $('#aviso').textContent=e==='En turno'?'Mantenga esta página abierta con la pantalla encendida: si el celular la bloquea o cambia de aplicación, la ubicación puede dejar de enviarse hasta que vuelva.':'La ubicación no se toma ni se envía en este estado.';
+}
+async function refrescar(){
+  try{const e=await post({accion:'turno_config',v:T.clave,asesor:T.nom});
+    if(!cola().length){T.est=e.estado||'Fuera de turno';T.desde=e.desde||''}guardar('turnoEst',{n:sn(T.nom),e:T.est,d:T.desde})}
+  catch{const g=leer('turnoEst',null);if(g&&g.n===sn(T.nom)){T.est=g.e;T.desde=g.d}}
+  pintar();pantalla();
+}
+/* los eventos nunca se pierden por falta de señal: quedan en el celular y se envían al volver */
+async function vaciar(){
+  let q=cola();
+  try{while(q.length){const x=q[0],r=await post(x);if(r.error==='permiso'){falla('Su turno ya no está habilitado. Pida a Coordinación que lo habilite en «Gestión externa».');return}
+    if(r.estado&&q.length===1){T.est=r.estado;guardar('turnoEst',{n:sn(T.nom),e:T.est,d:T.desde})}
+    q=cola().slice(1);guardar('colaTurno',q)}
+    pintar()}catch{}
+}
+async function evento(ev){
+  const ahora=pos&&Date.now()-pos.timestamp<180000?pos:null;
+  if(!ahora&&ev==='inicio'){$('#aviso').textContent='Espere a que la ubicación esté lista (arriba) y vuelva a tocar.';ubicar();return}
+  const c=ahora?ahora.coords:{latitude:0,longitude:0,accuracy:0};
+  const d={accion:'turno_evento',v:T.clave,asesor:T.nom,evento:ev,id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),lat:c.latitude,lng:c.longitude,precision:c.accuracy,capturado:new Date().toLocaleString('es-CO')};
+  guardar('colaTurno',[...cola(),d]);
+  T.est={inicio:'En turno',reanudar:'En turno','break':'Break',almuerzo:'Almuerzo',fin:'Fuera de turno'}[ev];
+  if(ev==='inicio')T.desde=new Date().toLocaleString('sv-SE',{timeZone:'America/Bogota'});
+  guardar('turnoEst',{n:sn(T.nom),e:T.est,d:T.desde});pintar();pantalla();await vaciar();T.ult=0;if(T.est==='En turno'&&pos)ping(pos);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ev]');if(b)evento(b.dataset.ev)});
+/* en turno se envía la ubicación cada ~60 s; en cualquier otro estado, nada */
+function ping(p){
+  if(T.est!=='En turno'||Date.now()-T.ult<55000||cola().length)return;
+  T.ult=Date.now();
+  post({accion:'turno_ping',v:T.clave,asesor:T.nom,lat:p.coords.latitude,lng:p.coords.longitude,precision:p.coords.accuracy}).then(r=>{if(r&&r.estado&&r.estado!==T.est)T.est=r.estado;pintar()}).catch(()=>{T.ult=0});
+}
+async function pantalla(){
+  try{if(T.est==='En turno'&&'wakeLock'in navigator&&!T.wl){T.wl=await navigator.wakeLock.request('screen');T.wl.addEventListener('release',()=>T.wl=null)}
+    else if(T.est!=='En turno'&&T.wl){T.wl.release();T.wl=null}}catch{}
+}
+setInterval(()=>{if(T.est==='En turno'&&pos&&!document.hidden)ping(pos)},30000);
+addEventListener('online',vaciar);
+function abrir(nom,clave){
+  T.nom=nom;T.clave=clave;guardar('claveVisita',clave);guardar('asesorVisita',nom);
+  $('#nom').textContent=nom;$('#est').hidden=true;$('#panel').hidden=false;
+  ubicar();refrescar().then(vaciar);
+}
 (async()=>{
-  const $=id=>document.getElementById(id),S=(window.CONFIG||{}).servicio||'',falla=t=>{$('m').textContent=t;$('m').className='m';$('v').hidden=false};
-  const post=async d=>{const r=await fetch(S,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)});if(!r.ok)throw new Error('red');return r.json()};
-  const nm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  if(!SERV)return falla('No hay conexión configurada con el servicio.');
   let jwt='';try{jwt=sessionStorage.getItem('nb_sso')||'';sessionStorage.removeItem('nb_sso')}catch(e){}
-  if(!S)return falla('No hay conexión configurada con el servicio.');
-  if(!jwt)return falla('Entre primero por el portal Johnson y pulse «Iniciar / fin de turno».');
+  if(!jwt){ /* recarga de la página: se usa el ingreso verificado hace un momento */
+    const v=leer('turnoSesion',null);
+    if(v&&v.k&&v.n&&Date.now()-v.t<12*3600*1000)return abrir(v.n,v.k);
+    return falla('Entre primero por el portal Johnson y pulse «Iniciar / fin de turno».');
+  }
   try{
     const s=await post({accion:'sso',jwt});
     if(!s.ok)return falla(s.error==='sin_acceso'?'Su usuario aún no está habilitado en el tablero. Pida a Coordinación que lo habilite.':s.error==='sin_cedula'?'Su cédula aún no está registrada en Producción. Pida a Coordinación que la cargue.':'No fue posible verificar su ingreso. Entre de nuevo por el portal.');
     const k=await post({accion:'turno_clave',k:s.token});
     if(!k.ok||!k.v)return falla('El servicio todavía no tiene el turno activado.');
-    const cfg=await post({accion:'turno_config',v:k.v,asesor:s.nombre});
-    const lista=cfg.asesores||[];
-    if(!lista.some(x=>nm(x)===nm(s.nombre))){
+    const cfg=await post({accion:'turno_config',v:k.v,asesor:s.nombre}),lista=cfg.asesores||[];
+    if(!lista.some(x=>sn(x)===sn(s.nombre))){
       if(s.rol==='asesor')return falla('Su turno aún no está habilitado. Pida a Coordinación que lo habilite en «Gestión externa».');
       await post({k:s.token,accion:'turno_habilitados_guardar',asesores:[...lista,s.nombre]});
     }
-    try{localStorage.setItem('claveVisita',JSON.stringify(k.v));localStorage.setItem('asesorVisita',JSON.stringify(s.nombre))}catch(e){}
-    location.replace('visita.html');
+    guardar('turnoSesion',{k:k.v,n:s.nombre,t:Date.now()});
+    abrir(s.nombre,k.v);
   }catch(e){falla('Sin conexión con el servicio. Intente de nuevo.')}
 })();
 </script></body></html>
