@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Distribuciones Johnson · Mi turno</title>
+<style>body{font:16px system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f6f5;color:#1c2b27}.c{max-width:380px;padding:26px;text-align:center}.c img{width:150px;margin-bottom:10px}.m{color:#d03b3b}a{color:#0f6b52;font-weight:600}</style></head>
+<body><div class="c"><img src="logo.jpg" alt="Distribuciones Johnson"><h3>Abriendo su turno…</h3><p id="m">Verificando su ingreso</p><p id="v" hidden><a href="../">← Volver al portal Johnson</a></p></div>
+<script src="config.js?v=5"></script>
+<script>
+(async()=>{
+  const $=id=>document.getElementById(id),S=(window.CONFIG||{}).servicio||'',falla=t=>{$('m').textContent=t;$('m').className='m';$('v').hidden=false};
+  const post=async d=>{const r=await fetch(S,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)});if(!r.ok)throw new Error('red');return r.json()};
+  const nm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  let jwt='';try{jwt=sessionStorage.getItem('nb_sso')||'';sessionStorage.removeItem('nb_sso')}catch(e){}
+  if(!S)return falla('No hay conexión configurada con el servicio.');
+  if(!jwt)return falla('Entre primero por el portal Johnson y pulse «Iniciar / fin de turno».');
+  try{
+    const s=await post({accion:'sso',jwt});
+    if(!s.ok)return falla(s.error==='sin_acceso'?'Su usuario aún no está habilitado en el tablero. Pida a Coordinación que lo habilite.':s.error==='sin_cedula'?'Su cédula aún no está registrada en Producción. Pida a Coordinación que la cargue.':'No fue posible verificar su ingreso. Entre de nuevo por el portal.');
+    const k=await post({accion:'turno_clave',k:s.token});
+    if(!k.ok||!k.v)return falla('El servicio todavía no tiene el turno activado.');
+    const cfg=await post({accion:'turno_config',v:k.v,asesor:s.nombre});
+    const lista=cfg.asesores||[];
+    if(!lista.some(x=>nm(x)===nm(s.nombre))){
+      if(s.rol==='asesor')return falla('Su turno aún no está habilitado. Pida a Coordinación que lo habilite en «Gestión externa».');
+      await post({k:s.token,accion:'turno_habilitados_guardar',asesores:[...lista,s.nombre]});
+    }
+    try{localStorage.setItem('claveVisita',JSON.stringify(k.v));localStorage.setItem('asesorVisita',JSON.stringify(s.nombre))}catch(e){}
+    location.replace('visita.html');
+  }catch(e){falla('Sin conexión con el servicio. Intente de nuevo.')}
+})();
+</script></body></html>
