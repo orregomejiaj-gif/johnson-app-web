@@ -186,3 +186,13 @@ details.cmp{background:var(--card,#fff);border:1px solid var(--line,#dde4e1);bor
 .tchip{font-weight:700}.tchip.en{background:#0f6b52!important;color:#fff!important}.tchip.pa{background:#e8a317!important;color:#17241f!important}.tchip b{font-variant-numeric:tabular-nums}
 @media(max-width:700px){header button{font-size:12px;padding:6px 8px;flex:none}#salir{font-size:0!important}#salir::after{content:'⎋ Salir';font-size:12px}header h1{font-size:12px}.tchip{max-width:46vw}}
 @media(max-width:700px){header h1{display:none}header .ver{margin-right:auto}.tchip{white-space:nowrap;max-width:none}header{flex-wrap:wrap}}
+
+/* botón de regreso a Producción: misma píldora que el encabezado de la app */
+.pillJ{display:flex;align-items:center;gap:8px;background:#ffffff1a;border:1px solid #ffffff22;border-radius:99px;padding:4px 5px 4px 5px;color:#fff;flex:none}
+.pillJ .avJ{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#f6a54a,#e8742c);display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.pillJ .pjn{display:block;line-height:1.15;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pillJ .pjn b{display:block;font-size:13px;font-weight:700;letter-spacing:.2px}.pillJ .pjn small{display:block;font-size:11px;opacity:.8}
+.pillJ .pjb{display:inline-flex;align-items:center;gap:6px;height:32px;min-width:32px;padding:0 9px;border-radius:99px;background:#ffffff22;color:#fff;border:0;cursor:pointer;text-decoration:none;font:600 12px system-ui,sans-serif;transition:background .2s,transform .15s}
+.pillJ .pjb svg{width:18px;height:18px}.pillJ .pjb em{font-style:normal}
+.pillJ .pjb:hover{background:#ffffff48;transform:translateY(-1px)}.pillJ #pjOut:hover{background:#c0392b99}
+header #salir{display:none!important}
+@media(max-width:800px){.pillJ .pjn{max-width:90px}.pillJ .pjb em{display:none}.pillJ{margin-left:auto}}
