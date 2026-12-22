@@ -1879,7 +1879,7 @@ async function pedir(params){
   const r=await fetch(SERV()+'?'+new URLSearchParams({k:clave,...params}));
   if(!r.ok)throw new Error('El servicio respondió '+r.status);
   const d=await r.json();
-  if(d.error){if(d.error==='clave'){store.set('clave','');await copia('clear');clave='';YO=null;setTimeout(()=>pantallaLogin('Su sesión venció o el acceso fue revocado. Ingrese de nuevo.'))}throw new Error(d.error==='clave'?'Su sesión venció o el acceso fue revocado. Ingrese de nuevo.':'No encontré el archivo en la carpeta')}
+  if(d.error){if(d.error==='clave'){store.set('clave','');await copia('clear');clave='';YO=null;setTimeout(async()=>{if(await ssoPortal())return location.reload();pantallaLogin('Su sesión venció o el acceso fue revocado. Ingrese de nuevo.')})}throw new Error(d.error==='clave'?'Su sesión venció o el acceso fue revocado. Ingrese de nuevo.':'No encontré el archivo en la carpeta')}
   return d;
 }
 let token='', tokenClient=null, vistos={}, ciclo=null, leyendo=false;
@@ -1889,6 +1889,18 @@ const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('metas',1);r.onupgrade
 async function copia(modo,k,v){try{const d=await db();return await new Promise((ok,no)=>{const st=d.transaction('f',modo==='get'?'readonly':'readwrite').objectStore('f'),r=modo==='get'?st.get(k):modo==='put'?st.put(v,k):st.clear();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){console.warn(e)}}
 const conectado=()=>{$('#open').textContent='Actualizar ahora';$('#salir').hidden=false};
 const aviso=(t,p)=>{$('#empty h3').textContent=t;$('#empty p').textContent=p};
+/* ingreso único: si la persona ya entró al portal de Johnson, el tablero no pide cédula ni clave */
+async function ssoPortal(){
+  try{
+    if(sessionStorage.getItem('sso_off'))return false;
+    let jwt=sessionStorage.getItem('nb_sso')||'';
+    if(!jwt){const a=JSON.parse(localStorage.getItem('nb_auth')||'null');if(a&&a.at&&a.exp>Date.now())jwt=a.at}
+    if(!jwt)return false;
+    const r=await enviarPub({accion:'sso',sb:jwt});
+    if(r&&r.ok&&r.token){store.set('clave',r.token);clave=r.token;return true}
+  }catch(x){}
+  return false;
+}
 async function arrancar(){
   if(SERV()){document.body.classList.add('auto');aviso('Cargando la información…','Se conecta automáticamente. La primera vez puede tardar un minuto.')}
   const s=store.get('tk',null),a=await copia('get','act'),h=await copia('get','his'),k=await copia('get','car');
@@ -1896,6 +1908,7 @@ async function arrancar(){
     status(`Datos guardados del ${new Date(a.fecha).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})}.${SERV()?'':' Pulse Conectar Drive para actualizar.'}`)}
   if(SERV()){
     if((clave=claveEnlace())){status('Conectando…');sincronizar()}
+    else if(await ssoPortal()){status('Conectando…');sincronizar()}
     else{status('Ingrese con su cédula y clave');pantallaLogin('')}
   }
   else if(s&&s.exp>Date.now()){token=s.t;conectado();sincronizar()}
@@ -1951,7 +1964,7 @@ async function sincronizar(){
   finally{leyendo=false;if(token||clave)ciclo=setTimeout(sincronizar,playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])')?10000:60000)}
 }
 $('#open').onclick=$('#open2').onclick=()=>token||clave?sincronizar():conectar(false);
-$('#salir').onclick=async()=>{const t=token;token='';clave='';store.set('clave','');clearTimeout(ciclo);store.set('tk',null);await copia('clear');if(t&&window.google)google.accounts.oauth2.revoke(t,()=>{});location.reload()};
+$('#salir').onclick=async()=>{try{sessionStorage.setItem('sso_off','1')}catch(x){}const t=token;token='';clave='';store.set('clave','');clearTimeout(ciclo);store.set('tk',null);await copia('clear');if(t&&window.google)google.accounts.oauth2.revoke(t,()=>{});location.reload()};
 $('#ajustes').onclick=()=>{const c=CFG();$('#c_id').value=c.clientId||'';$('#c_folder').value=c.folderId||'';$('#cfg').showModal()};
 $('#c_ok').onclick=()=>{store.set('cfg',{clientId:$('#c_id').value.trim(),folderId:folderId($('#c_folder').value)});vistos={};$('#cfg').close();status('Datos guardados. Pulse Conectar Drive.')};
 $('#c_no').onclick=()=>$('#cfg').close();
