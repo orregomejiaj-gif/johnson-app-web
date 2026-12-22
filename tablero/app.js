@@ -2114,8 +2114,8 @@ document.addEventListener('click',async e=>{
     }
     if(b.dataset.pub){
       b.disabled=true;const r=armarResumenes(),n=Object.keys(r).length;await enviarK({accion:'publicar_resumenes',resumenes:r});
-      const us=(USR||[]).filter(u=>u.rol==='asesor'&&u.activo&&u.asesor&&r[u.asesor]);
-      pubMsg=`<p><b>✓ ${n} resúmenes publicados.</b> Avise a cada asesor:</p><p>${us.length?us.map(u=>{const x=r[u.asesor],t=u.tel?u.tel.replace(/\D/g,'').replace(/^57/,''):'';
+      const rk=(k)=>r[k]||r[Object.keys(r).find(x=>String(x).split('|').pop().trim().toLowerCase()===String(k).trim().toLowerCase())],us=(USR||[]).filter(u=>u.rol==='asesor'&&u.activo&&u.asesor&&rk(u.asesor));
+      pubMsg=`<p><b>✓ ${n} resúmenes publicados.</b> Avise a cada asesor:</p><p>${us.length?us.map(u=>{const x=rk(u.asesor),t=u.tel?u.tel.replace(/\D/g,'').replace(/^57/,''):'';
         return `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${t?'57'+t:''}?text=${encodeURIComponent(`Hola ${u.nombre}, ya está actualizado su seguimiento (corte ${x.corte}). Lleva ${pct(x.av)} de su meta y necesita vender ${short(x.dia)} por día. Su plan de visitas y su cartera están en su enlace personal. ¡A vender! 💪`)}">💬 ${esc(u.nombre)}</a> `}).join(''):'No hay asesores con acceso personal creados todavía.'}</p>`;
       USR=null;return cargarUsr();
     }
