@@ -755,7 +755,8 @@ function analisisCartera(a){
   return `<div class="card"><h3>Comportamiento de los clientes mes a mes</h3><div class="sc"><table class="mx"><tr><th>Mes</th><th>Clientes que compraron</th><th></th><th>Nuevos</th><th>Vuelven tras no comprar</th><th>No repitieron</th><th>Retención</th><th>Compras</th><th>Ticket promedio</th><th>Venta</th></tr>${filas.map(f=>`<tr data-mes="${f.i}"><td>${MES[f.i]}${f.i===n-1?'*':''}</td><td><b>${f.clientes}</b></td><td style="width:18%">${bar(f.clientes/max,[0,'n'])}</td><td>${v(f.nuevos)}</td><td>${v(f.vuelven)}</td><td>${v(f.dejan)}</td><td>${f.ret==null?'—':pct(f.ret)}</td><td>${f.compras}</td><td>${short(f.ticket)}</td><td>${short(f.venta)}</td></tr>`).join('')}</table></div><small>* Mes en curso, incompleto: sus cifras de retención todavía van a subir. “No repitieron” compraron el mes anterior y no en este.</small></div>
   <div class="grid2"><div class="card"><h3>Con qué frecuencia compran</h3>${fr.map(([t,c,p,k])=>`<div class="row" data-f="cf:${k}"><span>${t}</span>${bar(p,[0,'n'],null,pct(p))}<em>${c} clientes · ${pct(p)} de la venta</em></div>`).join('')}</div><div class="card"><h3>Concentración de la venta</h3>${conc.map(([t,p],i)=>`<div class="row" data-f="ft:${[10,50,200][i]}"><span>${t}</span>${bar(p,[0,'n'])}<em>${pct(p)}</em></div>`).join('')}</div></div>`;
 }
-const sinHist='<div class="card" style="text-align:center"><h3>Cargue el histórico de ventas</h3><p>Ponga en la carpeta de Drive el archivo de enero a noviembre (nombre con “historico” o “por_asesor”).</p><button data-hist>Seleccionar histórico</button></div>';
+let HDESC=null;
+const sinHist=()=>HDESC?`<div class="card" style="text-align:center"><h3>⏳ Descargando el histórico de ventas…</h3><p>${HDESC.listos} de ${HDESC.n} archivos listos${HDESC.fallos?' · '+HDESC.fallos+' con error (se reintenta)':''}. Esta pantalla se llena sola al terminar; no necesita hacer nada.</p></div>`:'<div class="card" style="text-align:center"><h3>Cargue el histórico de ventas</h3><p>Ponga en la carpeta de Drive el archivo de enero a noviembre (nombre con “historico” o “por_asesor”).</p><button data-hist>Seleccionar histórico</button></div>';
 const fuente=()=>`${HS&&HS.fallo&&HS.fallo.length?`<div class="card warn"><p><b>⚠ Faltan datos:</b> no se pudo descargar ${HS.fallo.map(esc).join(', ')}. Los informes pueden salir incompletos; se reintenta cada minuto.</p></div>`:''}${hsSinAnio()?`<div class="card warn"><p><b>⚠ El histórico no trae ventas del año en curso.</b> Los estados de clientes salen mal hasta que cargue el archivo del año actual (HISTORICO ${Math.floor(ym(M.corte)/12)}).</p></div>`:''}<p class="nota">Histórico hasta ${dlabel(hsMax())} + mes en curso hasta ${dlabel(M.corte)}. No incluye consumidor final. <button data-hist>Cambiar histórico</button></p>`;
 const o=(v,t,s)=>`<option value="${v}" ${String(s??'')===String(v)?'selected':''}>${t}</option>`;
 const buscador=()=>`<input type="search" id="cq" placeholder="Nombre, NIT o vendedor" value="${esc(UI.cq||'')}">`;
@@ -837,7 +838,7 @@ function textoPlan(pl){
   return `*Plan de visitas · ${pl.l.n}* (${dlabel(M.corte)})\nLleva ${pct(pl.l.av)} de su meta. Para cerrar al 100% necesita vender ${money(dia)} por día.\n\n`+pl.lista.map((x,i)=>`${i+1}. ${x.c.t.replace(/^\d+\s*/,'')}\n   ${x.motivos.join(' · ').replace(/[🟠🔴📉⏰🧾]/gu,'').replace(/\s+/g,' ').trim()}`).join('\n')+'\n\n¡A vender! 💪';
 }
 function vPlan(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   if(!VIS&&!visErr&&typeof clave!=='undefined'&&clave)cargarVisitas();
   const n=UI.pn||8,pls=planVisitas(n).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as));
   return `<div class="hero">${kpi('Asesores con plan',pls.filter(p=>p.lista.length).length,'de '+pls.length)}${kpi('Clientes por visitar',sum(pls,p=>p.lista.length),'priorizados hoy')}${kpi('Con deuda por cobrar',sum(pls,p=>p.lista.filter(x=>x.d).length),short(sum(pls,p=>sum(p.lista.filter(x=>x.d),x=>x.d.neto)))+' en total')}</div>
@@ -1058,7 +1059,7 @@ function listaFiltrada(a){
   return `<div class="card" id="lfil"><h3>Clientes de este filtro: ${a.length.toLocaleString('es-CO')} <small>(toque un nombre para abrir su ficha)</small></h3>${l.length?`<div class="sc"><table><tr><th>Cliente</th><th>Estado</th><th>Comprado en el año</th><th>Compra mensual prom.</th><th>Última compra</th><th>Días sin comprar</th><th>Lo atendió</th></tr>${l.slice(0,max).map(c=>`<tr><td>${enlace(c)}</td><td>${cbadge(c.est)}</td><td>${money(c.total)}</td><td>${money(c.prom)}</td><td>${dlabel(c.ult)}</td><td>${c.rec}</td><td>${esc(c.v)}</td></tr>`).join('')}</table></div>`:'<p>Ningún cliente cumple todos los filtros a la vez. Quite uno arriba.</p>'}${l.length>max?`<p><button data-ver>Ver los ${a.length.toLocaleString('es-CO')} en la lista completa</button></p>`:''}</div>`;
 }
 function vCartera(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const todos=cartera(['ce']),a=cartera(),sinMes=cartera(['fm']),sv=riesgo(todos).concat(todos.filter(c=>c.est==='Perdido')).filter(c=>c.sinVend);
   const porEst=CEST.map(([e])=>({n:e,v:sum(todos.filter(c=>c.est===e),c=>c.prom),c:CCOL[e],f:'ce:'+e}));
   const top=[...a].sort((x,y)=>y.total-x.total).slice(0,12),mx=Math.max(...top.map(c=>c.total),1);
@@ -1089,7 +1090,7 @@ function carteraDe(c){
   return `<h3 style="margin:18px 0 6px">🧾 Cartera de este cliente · <span style="color:${cl.neto>0&&cl.dias>0?'#d03b3b':'#0f6b52'}">${est}</span></h3>${cl.neto>0?`<p>${cl.compra?'<span class="b g">Sigue comprando</span> compró en los últimos 60 días: se puede cobrar en la próxima venta.':'<span class="b r">Dejó de comprar</span> lleva más de 60 días sin comprar y tiene deuda: priorice la gestión de cobro.'} Vencido: <b>${money(venc)}</b>.</p>`:''}${detalleCliente(cl)}`;
 }
 function vBuscar(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const sel=UI.cli&&clientes().find(c=>c.k===UI.cli);
   if(sel)return volver(sel)+carteraDe(sel);
   return `${fuente()}<div class="card"><h3>Buscar y filtrar clientes</h3><div class="filters">${buscador()}</div>${chips(CEST.map(e=>e[0]),'Todos')}<div class="filters">
@@ -1100,7 +1101,7 @@ function vBuscar(){
   <button data-clim>Limpiar</button><button data-csv>Exportar lista</button></div><small>Toque un cliente para ver su ficha con gráficas. Toque un encabezado para ordenar.</small><div id="ctab">${filasClientes()}</div></div>`;
 }
 function vContacto(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const sel=UI.cli&&clientes().find(c=>c.k===UI.cli);
   if(sel)return volver(sel);
   const cl=seguimientoClientes(scope()),base=cartera(['ce']).filter(c=>REC.includes(c.est)&&(!UI.csin||c.sinVend)),a=base.filter(c=>!UI.ce||c.est===UI.ce);
@@ -1111,7 +1112,7 @@ function vContacto(){
   <div class="card"><h3>Compraron este mes y llevan más de 3 días hábiles sin volver</h3>${cl.length?`<div class="sc"><table><tr><th>Cliente</th><th>Compró en el mes</th><th>Última compra</th><th>Lo atendió</th></tr>${cl.map(c=>`<tr><td>${esc(c.k)}</td><td>${money(c.n)}</td><td>${dlabel(c.u)}</td><td>${esc(c.v)}</td></tr>`).join('')}</table></div>`:'<p>No hay clientes en esta condición.</p>'}</div>`;
 }
 function vVentas(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const data=porMes(),a=cartera(['fm']),f=cartera();
   if(hayCli())data.forEach(d=>{d.n=sum(a,c=>c.mm[d.k%12]?.n||0);d.dia=d.n/(d.dh||1)});
   return `${fuente()}<div class="grid2">${barrasMes(data,'n','Venta por mes')}${barrasMes(data,'dia','Venta por día hábil (comparación justa)')}</div>
@@ -1147,7 +1148,7 @@ function periodos(){
 }
 const varP=(a,b)=>b>0?a/b-1:null;
 function vComp(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const P=periodos(),own=duenos(),cd=UI.cd||'punto',rs=todas(),inR=(f,x)=>f>=x[0]&&f<=x[1];
   const dueno=r=>r.k?{k:r.k,a:r.a}:own.get(r.v); /* mes en curso: área según la fecha de cada venta (como el Panel); meses anteriores: área actual del vendedor */
   const nombre=r=>{const o=dueno(r);if(cd==='punto')return o?o.a:'Sin área actual';if(cd==='linea')return o?o.k.split('|')[1]+' · '+o.a:'Sin línea actual';return tc(r.v)+(o?' · '+o.a:'')};
@@ -1186,7 +1187,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-cb],[data-
 
 /* ========== productos más vendidos y de mayor rotación por punto ========== */
 function vProd(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const own=duenos(),cm=ym(M.corte),pp=UI.pp||'mes',met=UI.pm||'valor',pq=UI.pq||'';
   const dow=new Date(Math.round((M.corte-25569)*864e5)).getUTCDay(),lun=M.corte-((dow+6)%7);
   const diasMes=[...new Set(M.rows.map(r=>r.f))].sort((a,b)=>b-a),dia=diasMes.includes(UI.pdia)?UI.pdia:M.corte;
@@ -1254,7 +1255,7 @@ function bpHtml(){
   <div class="card"><h3>Detalle de cada compra <small>(${det.length.toLocaleString('es-CO')} líneas${det.length>MAXD?' · se muestran las '+MAXD+' más recientes':''})</small></h3><div class="sc"><table class="dl"><tr><th>Fecha</th><th>Factura</th><th>Cliente</th><th>Producto</th><th>Cant.</th><th>Valor</th><th>Vendedor</th></tr>${det.slice(0,MAXD).map(r=>`<tr${r.n<0?' class="neg"':''}><td>${fLarga(r.f)}</td><td>${esc(r.doc)}</td><td style="white-space:normal;min-width:150px">${esc(r.t)}</td><td style="white-space:normal;min-width:150px">${esc(r.d)}</td><td>${q(r.q)}</td><td>${r.n<0?'−'+short(-r.n):short(r.n)}</td><td>${esc(r.v)}</td></tr>`).join('')}</table></div></div>`;
 }
 function vBProd(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const op=[['anio','Todo el año'],['sems','Este semestre'],['d90','Últimos 90 días'],['mant','Mes anterior'],['mes','Este mes']],per=UI.bpp||'anio';
   return `<div class="filters"><input id="bpq" type="search" placeholder="Nombre o código del producto (ej. soga fique, C014)" value="${esc(UI.bpq||'')}" autocomplete="off">
   <select id="bpp">${op.map(([k,t])=>`<option value="${k}" ${k===per?'selected':''}>${t}</option>`).join('')}</select><button id="bpcsv">Exportar CSV</button></div>
@@ -1313,7 +1314,7 @@ function enSel(){
   <p style="margin:8px 0 0"><button data-en="enlazar" ${E.sel.length<2?'disabled':''}>🔗 Enlazar ${E.sel.length>1?'estos '+E.sel.length+' clientes':'(elija al menos 2)'}</button> <button data-en="limpia">Vaciar</button></p>`;
 }
 function vEnlaces(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   if(ENL===null){cargarEnl();return '<div class="card"><p>Cargando enlaces…</p></div>'}
   const E=ENS(),sug=sugerenciasEnl(),tp=new Map(terceros().map(t=>[t.c,t]));
   return `${enMsg?`<div class="card"><p>${esc(enMsg)}</p></div>`:''}${enlErr&&!ENL.length?`<div class="card warn"><p>Aviso: ${esc(enlErr)}. Los enlaces se guardarán solo en este navegador hasta que el servicio se actualice.</p></div>`:''}
@@ -1397,7 +1398,7 @@ const anMini=(v,max,c)=>`<span style="display:inline-block;width:110px;vertical-
 function anTabla(cab,filas,extra=''){return `<div class="sc"><table class="mx"><tr>${cab.map((h,i)=>`<th${i?'':' style="text-align:left"'}>${h}</th>`).join('')}</tr>${filas.length?filas.join(''):`<tr><td colspan="${cab.length}">Sin datos</td></tr>`}</table></div>${extra}`}
 const anFila=c=>`<tr>${c.map((x,i)=>`<td${i?'':' style="text-align:left"'}>${x}</td>`).join('')}</tr>`;
 function vAnios(){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const S=UI.an=Object.assign({sec:'res',med:'n',modo:'ytd',mes:-1},UI.an||{});
   const hojas=(HS.hojas||[]).map(h=>`<span class="b ${h.n?'g':'y'}">${esc(h.name)}: ${h.n?nf(h.n)+' líneas':h.mal?'sin las columnas esperadas':h.rep?'repetida (ya estaba en otro archivo)':'vacía'}</span>`).join(' ');
   const cab=`<details class="cmp"><summary>Hojas leídas del histórico (${(HS.hojas||[]).length})</summary><p>${hojas||'—'}</p>${HS.fallo&&HS.fallo.length?`<p class="nota" style="color:#b3261e">No se pudo descargar: ${HS.fallo.map(esc).join(', ')}.</p>`:''}</details>`;
@@ -1538,7 +1539,7 @@ function topDatos(){
 }
 let TSL='';
 function vTop(solo){
-  if(!HS)return sinHist;
+  if(!HS)return sinHist();
   const D=topDatos(),{n,e,ts,w}=D,cur=D.rank(e),prev=e>0?D.rank(e-1):{L:[],m:new Map()},tot=sum(cur.L,x=>x.v),a0=D.ini(e);
   let ac0=0;cur.L.forEach((x,i)=>{x.p=i+1;ac0+=x.v;x.ac=ac0});
   const nomT=c=>nomLimpio(c.t),q=(UI.tq||'').toLowerCase().split(/\s+/).filter(Boolean);
@@ -1955,7 +1956,10 @@ async function sincronizar(){
     const ocupado=playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])');
     if(!ocupado&&vistos.act!==act.id+act.modifiedTime){status('Descargando '+act.name+'…');const f=await bajar(act);if(await load(f)){vistos.act=act.id+act.modifiedTime;await copia('put','act',{blob:f,name:f.name,ver:vistos.act,fecha:act.modifiedTime})}}
     if(!ocupado&&his&&M&&vistos.his!==hver){const fl=[],mal=[];
-      for(const h of hiss){status('Descargando '+h.name+'…');try{fl.push(await bajar(h))}catch(e){console.error(e);mal.push(h.name)}}
+      HDESC={n:hiss.length,listos:0,fallos:0};if(!HS&&typeof render==='function')render();
+      status('Descargando el histórico ('+hiss.length+' archivos)…');
+      const rs=await Promise.all(hiss.map(async h=>{try{const f=await bajar(h);HDESC.listos++;status('Descargando el histórico: '+HDESC.listos+' de '+HDESC.n+'…');if(!HS)render();return f}catch(e){console.error(e);HDESC.fallos++;mal.push(h.name);if(!HS)render();return null}}));
+      for(const f of rs)if(f)fl.push(f);HDESC=null;
       if(!fl.length)throw new Error('No se pudo descargar el histórico «'+mal[0]+'». Si el archivo trae varios años, Google no deja exportar archivos de más de 10 MB: guarde un archivo por año (histórico 2024, histórico 2025…) en la misma carpeta.');
       if(mal.length&&HS){status('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.',true);throw new Error('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.')}
       if(await loadHist(fl)){vistos.his=mal.length?'':hver;HS.fallo=mal;await copia('put','his',{files:fl.map(f=>({blob:f,name:f.name})),blob:fl[0],name:fl[0].name,ver:hver})}}
