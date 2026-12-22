@@ -1896,8 +1896,9 @@ async function ssoPortal(){
     let jwt=sessionStorage.getItem('nb_sso')||'';
     if(!jwt){const a=JSON.parse(localStorage.getItem('nb_auth')||'null');if(a&&a.at&&a.exp>Date.now())jwt=a.at}
     if(!jwt)return false;
-    const r=await enviarPub({accion:'sso',sb:jwt});
+    const r=await enviarPub({accion:'sso',jwt:jwt});
     if(r&&r.ok&&r.token){store.set('clave',r.token);clave=r.token;return true}
+    if(r&&r.error)window.SSO_ERR=r.error;
   }catch(x){}
   return false;
 }
@@ -1909,7 +1910,7 @@ async function arrancar(){
   if(SERV()){
     if((clave=claveEnlace())){status('Conectando…');sincronizar()}
     else if(await ssoPortal()){status('Conectando…');sincronizar()}
-    else{status('Ingrese con su cédula y clave');pantallaLogin('')}
+    else{status('Ingrese con su cédula y clave');pantallaLogin(window.SSO_ERR==='sin_acceso'||window.SSO_ERR==='sin_cedula'?'Su usuario del portal aún no tiene acceso al tablero. Pida al administrador que lo cree y active, o ingrese con su cédula y clave.':'')}
   }
   else if(s&&s.exp>Date.now()){token=s.t;conectado();sincronizar()}
 }
