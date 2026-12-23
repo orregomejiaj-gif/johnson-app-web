@@ -809,7 +809,7 @@ document.addEventListener('click',e=>{
   else if(t.hasAttribute('data-csin')){if(UI.tab==='ccontacto')UI.csin=!UI.csin;else{ir('ccontacto');UI.csin=true}UI.cp=0;render()}
   else if(t.hasAttribute('data-cs')){e.preventDefault();UI.cs=t.dataset.cs;UI.cp=0;$('#ctab').innerHTML=filasClientes()}
   else if(t.hasAttribute('data-cp')){UI.cp=+t.dataset.cp;$('#ctab').innerHTML=filasClientes()}
-  else if(t.hasAttribute('data-clim')){UI.cq=UI.ce=UI.fm=UI.cf=UI.ft=UI.fp=UI.fv='';UI.cmm='si';UI.csin=false;UI.cp=0;render(true)}
+  else if(t.hasAttribute('data-clim')){UI.cq=UI.ce=UI.fm=UI.cf=UI.ft=UI.fp=UI.fv=UI.ar=UI.as='';UI.cmm='si';UI.csin=false;UI.cp=0;render(true)}
   else if(t.hasAttribute('data-cli')){e.preventDefault();const k=t.dataset.cli;if(UI.tab!=='cbuscar'&&UI.tab!=='ccontacto')ir('cbuscar');UI.cli=k;render(true);scrollTo(0,0)}
   else{const g=gestion(),ms=[...Array(nmes()).keys()];csv('clientes.csv',[['Cliente','Estado','Total año','Compras','Meses con compra','Ticket promedio',...ms.map(i=>'Valor '+MES[i]),...ms.map(i=>'Compras '+MES[i]),'Última compra','Días sin comprar','Compra cada (días)','Lo atendió','Área actual','Gestión','Nota'],...tablaClientes().map(c=>[c.t,c.est,Math.round(c.total),c.nc,c.activos,Math.round(c.ticket),...c.mm.map(x=>Math.round(x.n)),...c.mm.map(x=>x.c),dlabel(c.ult),c.rec,c.ciclo?Math.round(c.ciclo):'',c.v,c.area,g[c.k]?.e||'Pendiente',g[c.k]?.n||''])])}
 });
@@ -1091,7 +1091,8 @@ function lecturaMes(a){
   const n=nmes(),i=hay('fm')?+UI.fm:Math.max(n-2,0),t=porTipo(a),m=t[i],hoy=a.filter(c=>c.mm[i].n>0),ant=i?a.filter(c=>c.mm[i-1].n>0):[],venta=sum(a,c=>c.mm[i].n),va=i?sum(a,c=>c.mm[i-1].n):0,dej=ant.filter(c=>c.mm[i].n<=0);
   const dif=i?a.map(c=>({c,d:c.mm[i].n-c.mm[i-1].n})).filter(x=>x.d):[],sub=[...dif].sort((x,y)=>y.d-x.d).slice(0,6).filter(x=>x.d>0),baj=[...dif].sort((x,y)=>x.d-y.d).slice(0,6).filter(x=>x.d<0);
   const lista=(l,cls)=>l.length?l.map(x=>`<div class="mov">${enlace(x.c)}<b class="${cls}">${x.d>0?'+':'-'}${short(Math.abs(x.d))}</b></div>`).join(''):'<p>Sin datos.</p>';
-  return `<div class="card"><h3>Lectura mes a mes <small>(elija un mes)</small></h3><div class="pills">${[...Array(n).keys()].map(k=>`<button data-mes="${k}" class="${k===i?'on':''}">${MES[k]}${k===n-1?'*':''}</button>`).join('')}</div>
+  const fa=FSEC.clientes.filter(hay).map(k=>FNOM[k]+': '+fTexto(k)),aviso=fa.length?`<p class="warn" style="margin:6px 0"><b>⚠️ Este informe está filtrado</b> (${esc(fa.join(' · '))}): solo cuenta ${a.length.toLocaleString('es-CO')} clientes, por eso las cifras pueden salir en 0 o bajas. <button data-clim>Quitar filtros y ver todos los clientes</button></p>`:'';
+  return `<div class="card"><h3>Lectura mes a mes <small>(elija un mes)</small></h3>${aviso}<div class="pills">${[...Array(n).keys()].map(k=>`<button data-mes="${k}" class="${k===i?'on':''}">${MES[k]}${k===n-1?'*':''}</button>`).join('')}</div>
   <p class="lee">En <b>${MES[i]}</b> compraron <b>${hoy.length.toLocaleString('es-CO')} clientes</b>${i?` (${flecha(ant.length?hoy.length/ant.length-1:null)} frente a ${MES[i-1]})`:''} por <b>${short(venta)}</b>${i&&va?` (${flecha(venta/va-1)})`:''}. ${i?`${m.repite.c} repitieron, ${m.regresa.c} regresaron y ${m.nuevo.c} fueron nuevos. <b>${dej.length}</b> que compraron en ${MES[i-1]} no volvieron (${short(sum(dej,c=>c.mm[i-1].n))}).`:''}${i===n-1?' <small>Mes incompleto: todavía puede cambiar.</small>':''}</p>${corteHist()&&ym(corteHist())%12===i?`<p class="nota">⚠ El histórico solo llega al ${dlabel(corteHist())}: a ${MES[i]} le faltan días y la comparación sale más baja de lo real.</p>`:''}
   ${i?`<div class="two"><div><h3>▲ Los que más subieron</h3>${lista(sub,'up')}</div><div><h3>▼ Los que más bajaron</h3>${lista(baj,'down')}</div></div>`:''}</div>`;
 }
@@ -1198,7 +1199,7 @@ function vCartera(){
   const todos=cartera(['ce']),a=cartera(),sinMes=cartera(['fm']),sv=riesgo(todos).concat(todos.filter(c=>c.est==='Perdido')).filter(c=>c.sinVend);
   const porEst=CEST.map(([e])=>({n:e,v:sum(todos.filter(c=>c.est===e),c=>c.prom),c:CCOL[e],f:'ce:'+e}));
   const top=[...a].sort((x,y)=>y.total-x.total).slice(0,12),mx=Math.max(...top.map(c=>c.total),1);
-  return `${fuente()}${tarjetas2(todos)}${panelAsesor()}${explicaEstados()}
+  return `${fuente()}${explicaEstados()}${tarjetas2(todos)}${panelAsesor()}
   <div class="card lect" style="--c:${CCOL[UI.ce]||'#0f6b52'}"><h3>Lectura · ${UI.ce||'todos los clientes'}</h3>${lecturaCartera(a,todos)}</div>
   ${listaFiltrada(a)}
   <div class="grid2"><div class="card"><h3>Compra mensual por estado</h3>${dona(porEst,'al mes','Estado')}</div>
