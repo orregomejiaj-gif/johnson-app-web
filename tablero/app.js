@@ -60,6 +60,7 @@ function calc(meta,venta){
   return {meta,venta,esp,proy,falta,vsEsp:esp?venta/esp:NaN,av:meta?venta/meta:NaN,pp:meta?proy/meta:NaN,dia:M.rest?falta/M.rest:falta,est:estado(meta,proy)};
 }
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+const EQUIPO=/^(peleter[ií]a|artesano)/i;
 function model(sim){
   const ov=sim?UI.sim:{};
   const lineas=M.lineas.map(l=>{const meta=ov[l.key]??l.meta;const r=calc(meta,sum(M.rows.filter(x=>x.k===l.key),x=>x.n));
@@ -67,7 +68,9 @@ function model(sim){
   const puntos=M.puntos.map(p=>{const ls=lineas.filter(l=>l.p===p.p);
     const base=sum(M.lineas.filter(l=>l.p===p.p),l=>l.meta), cambio=sum(ls,l=>l.meta)-base;
     const r=calc(Math.max(p.meta+cambio,0),sum(M.rows.filter(x=>x.a===p.p),x=>x.n));
-    r.com=sum(ls,l=>l.com);r.comx=sum(ls,l=>l.comx);
+    if(EQUIPO.test(p.p)&&ls.length&&M.escala[p.p]){ /* v177: Peletería y Artesano comisionan por equipo: la escala se aplica al punto y se reparte por igual */
+      const cr=rate(M.escala[p.p],r.av)*r.venta,cx=rate(M.escala[p.p],r.pp)*r.proy;ls.forEach(l=>{l.com=cr/ls.length;l.comx=cx/ls.length});r.com=cr;r.comx=cx}
+    else{r.com=sum(ls,l=>l.com);r.comx=sum(ls,l=>l.comx)}
     const esLider=M.lider&&M.lider.punto===p.p&&r.meta;
     r.lider=esLider?rate(M.lider.esc,r.av)*r.venta:0;r.com+=r.lider;r.comx+=esLider?rate(M.lider.esc,r.pp)*r.proy:0;
     return {...p,...r}});
