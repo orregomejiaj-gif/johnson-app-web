@@ -324,6 +324,7 @@ function render(keep){
   const urg=alertas().filter(a=>a.sev===1).length;UI.urg=urg;
   pintarNav();
   $('#view').innerHTML={informe:vInforme,cresumen:vCartera,top:vTop,anios:vAnios,cbuscar:vBuscar,bprod:vBProd,enlaces:vEnlaces,ccontacto:vContacto,cventas:vVentas,alertas:vAlertas,diario:vDiario,ayer:vAyer,semanal:vSemanal,semanas:vSemanas,comp:vComp,prod:vProd,calidad:vCalidad,carta:vCarta,plan:vPlan,promesas:vPromesas,cierres:vCierres,accesos:vAccesos,vform:vVform,vlista:vVlista,turnos:vTurnos,kresumen:vKres,kclientes:vKcli,kvendedor:vKven,krevisar:vKrev,cequipo:vEquipo,cescala:vEscala,filtro:vFiltro,vamos:vVamos,deber:vDeber,proy:vProy,brechas:vBrechas,asesores:vAsesores,consultas:vConsultas,metas:vMetas}[hayMeta()&&seccion(UI.tab)==='meta'&&!['consultas','metas'].includes(UI.tab)?'filtro':UI.tab]();
+  if(seccion(UI.tab)==='comisiones')$('#view').insertAdjacentHTML('afterbegin','<div class="card warn" id="avcom"><p>⚠️ <b>Estos valores son aproximados.</b> Podrían tener cambios en el proceso de liquidación según las políticas establecidas.</p></div>');
   marcarSeleccion();
   graficasAnchas();
   if(UI.tab==='turnos')pintarMapaTurnos();
