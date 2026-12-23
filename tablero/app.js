@@ -336,6 +336,7 @@ function render(keep){
   $('#view').innerHTML={informe:vInforme,cresumen:vCartera,top:vTop,anios:vAnios,cbuscar:vBuscar,bprod:vBProd,enlaces:vEnlaces,ccontacto:vContacto,cventas:vVentas,dia:vDia,alertas:vAlertas,diario:vDiario,ayer:vAyer,semanal:vSemanal,semanas:vSemanas,comp:vComp,prod:vProd,calidad:vCalidad,carta:vCarta,plan:vPlan,promesas:vPromesas,cierres:vCierres,accesos:vAccesos,vform:vVform,vlista:vVlista,turnos:vTurnos,kresumen:vKres,kclientes:vKcli,kvendedor:vKven,krevisar:vKrev,cequipo:vEquipo,cescala:vEscala,filtro:vFiltro,vamos:vVamos,deber:vDeber,proy:vProy,brechas:vBrechas,asesores:vAsesores,consultas:vConsultas,metas:vMetas}[hayMeta()&&seccion(UI.tab)==='meta'&&!['consultas','metas'].includes(UI.tab)?'filtro':UI.tab]();
   if(seccion(UI.tab)==='comisiones')$('#view').insertAdjacentHTML('afterbegin','<div class="card warn" id="avcom"><p>⚠️ <b>Estos valores son aproximados.</b> Podrían tener cambios en el proceso de liquidación según las políticas establecidas.</p></div>');
   marcarSeleccion();
+  colapsables();
   graficasAnchas();
   if(UI.tab==='turnos')pintarMapaTurnos();
 }
@@ -1170,12 +1171,34 @@ function explicaEstados(){
   <tr><td><span class="b n">⌛ Inactivo</span></td><td>Más de <b>12 meses</b> sin comprar. No cuenta en los estados de arriba; aparece en la lista «Para recuperar» y en el filtro por asesor.</td></tr></table></div>
   <p class="nota">«Compra mensual» = promedio de los últimos 12 meses. «Atendía» = el vendedor de su última compra. Si el histórico de 2024 y 2025 no está cargado, los clientes se miden solo con lo que haya y pueden salir como «Nuevo».</p></details>`;
 }
+
+/* ===== v54: todos los informes se pueden ocultar y desplegar (toque el título) ===== */
+let COLS=null;
+const colCargar=()=>{if(COLS)return COLS;try{COLS=new Set(JSON.parse(localStorage.getItem('tb_col')||'[]'))}catch{COLS=new Set()}return COLS};
+const colGuardar=()=>{try{localStorage.setItem('tb_col',JSON.stringify([...colCargar()].slice(-300)))}catch{}};
+function colapsables(){
+  if(!document.getElementById('colcss')){const st=document.createElement('style');st.id='colcss';st.textContent='#view h3.colh{cursor:pointer;user-select:none}#view h3.colh .colb{display:inline-block;transition:transform .15s;margin-right:4px;color:#6b7280}#view .card.colapsada>*:not(h3){display:none!important}#view .card.colapsada h3 .colb{transform:rotate(-90deg)}#view .card.colapsada{padding-bottom:10px}#view .card.colapsada>h3{margin-bottom:0}';document.head.appendChild(st)}
+  const C=colCargar();
+  document.querySelectorAll('#view .card').forEach(c=>{
+    if(c.tagName==='DETAILS'||c.closest('.gauges'))return;
+    const h=c.querySelector(':scope > h3');if(!h||h.classList.contains('colh'))return;
+    const k=UI.tab+'|'+h.textContent.replace(/\s+/g,' ').trim().slice(0,60);
+    h.classList.add('colh');h.dataset.colk=k;h.title='Toque el título para ocultar o desplegar este informe';
+    h.insertAdjacentHTML('afterbegin','<span class="colb">▾</span>');
+    if(C.has(k))c.classList.add('colapsada');
+  });
+}
+document.addEventListener('click',e=>{
+  const h=e.target.closest('#view h3.colh');if(!h||e.target.closest('button,a,select,input,label'))return;
+  const c=h.parentElement,C=colCargar(),k=h.dataset.colk;
+  c.classList.toggle('colapsada');if(c.classList.contains('colapsada'))C.add(k);else C.delete(k);colGuardar();
+});
 function vCartera(){
   if(!HS)return sinHist();
   const todos=cartera(['ce']),a=cartera(),sinMes=cartera(['fm']),sv=riesgo(todos).concat(todos.filter(c=>c.est==='Perdido')).filter(c=>c.sinVend);
   const porEst=CEST.map(([e])=>({n:e,v:sum(todos.filter(c=>c.est===e),c=>c.prom),c:CCOL[e],f:'ce:'+e}));
   const top=[...a].sort((x,y)=>y.total-x.total).slice(0,12),mx=Math.max(...top.map(c=>c.total),1);
-  return `${fuente()}${panelAsesor()}${tarjetas2(todos)}${explicaEstados()}
+  return `${fuente()}${tarjetas2(todos)}${panelAsesor()}${explicaEstados()}
   <div class="card lect" style="--c:${CCOL[UI.ce]||'#0f6b52'}"><h3>Lectura · ${UI.ce||'todos los clientes'}</h3>${lecturaCartera(a,todos)}</div>
   ${listaFiltrada(a)}
   <div class="grid2"><div class="card"><h3>Compra mensual por estado</h3>${dona(porEst,'al mes','Estado')}</div>
