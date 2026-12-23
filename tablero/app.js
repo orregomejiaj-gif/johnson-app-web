@@ -350,7 +350,7 @@ function ir(tab){if(tab===UI.tab)return;stop();UI.tab=tab;UI.cq=UI.cs=UI.cli='';
 function pintarNav(){
   const act=seccion(UI.tab);
   const corta={meta:['📊','Meta'],clientes:['👥','Clientes'],comisiones:['💰','Comisión'],cartera:['🧾','Cartera'],visitas:['📍','Gestión externa']};
-  $('#sec').innerHTML=Object.entries(SEC).map(([k,[t,d,tabs]])=>`<button class="${k===act?'on':''}" data-i="${corta[k][0]}" data-s="${corta[k][1]}" data-tab="${ultima[k]||Object.keys(tabs)[0]}"><b>${t}${k==='meta'&&UI.urg?` <i>${UI.urg}</i>`:''}</b><span>${d}</span></button>`).join('');
+  $('#sec').innerHTML=Object.entries(SEC).filter(([k])=>k!=='visitas'||verExterna()).map(([k,[t,d,tabs]])=>`<button class="${k===act?'on':''}" data-i="${corta[k][0]}" data-s="${corta[k][1]}" data-tab="${ultima[k]||Object.keys(tabs)[0]}"><b>${t}${k==='meta'&&UI.urg?` <i>${UI.urg}</i>`:''}</b><span>${d}</span></button>`).join('');
   $('#sub').innerHTML=Object.entries(SEC[act][2]).filter(([k])=>(k!=='accesos'&&k!=='cierres')||esGestor()).map(([k,t])=>`<button class="${k===UI.tab?'on':''}" data-tab="${k}">${t}</button>`).join('');
   document.body.dataset.sec=act;
   $('#corte').hidden=false;
@@ -1534,6 +1534,7 @@ const tuNom=()=>{if(personal())return TU.nom||YO.nombre;if(TU.nom)return TU.nom;
 const tuLlamar=async d=>{const r=await fetch(SERV(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...d,v:VIS.clave})});if(!r.ok)throw new Error('red');return r.json()};
 function tuPintar(){const el=document.getElementById('tupanel');if(el)el.innerHTML=tuHtml();try{tuChip()}catch{}}
 async function tuCargar(){
+  if(!esExterno()){TU.hab=false;return}
   if(!VIS||!VIS.clave)return;
   const nom=tuNom();
   try{const r=await tuLlamar({accion:'turno_config',asesor:nom});TU.lista=r.asesores||[];
@@ -1579,7 +1580,7 @@ async function tuEvento(ev){
 function tuChip(){
   let c=document.getElementById('tchip');
   if(!c){c=document.createElement('button');c.id='tchip';c.className='alt';const s=document.getElementById('salir');s.parentNode.insertBefore(c,s)}
-  if(!TU.hab){c.hidden=true;return}
+  if(!TU.hab||!esExterno()){c.hidden=true;return}
   c.hidden=false;c.className='alt tchip '+(TU.est==='En turno'?'en':TU.est==='Fuera de turno'?'':'pa');
   c.innerHTML=TU.est==='Fuera de turno'?'▶ Iniciar turno':`${TU.est==='En turno'?'🟢':'⏸'} <b id="tchipc">${tuCrono()}</b> · ⏹ Cerrar turno`;
 }
@@ -1597,6 +1598,7 @@ document.getElementById('salir').addEventListener('click',async e=>{
 const tuCrono=()=>{if(!TU.desde||TU.est==='Fuera de turno')return '00:00:00';const t=new Date(TU.desde.replace(' ','T')+'-05:00').getTime(),s=Math.max(0,Math.floor((Date.now()-t)/1000));return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')};
 setInterval(()=>{const e=document.getElementById('tucrono');if(e)e.textContent=tuCrono()},1000);
 function tuHtml(){
+  if(!esExterno())return '';
   if(!VIS||!VIS.clave)return '<div class="tu"><h3>⏱ Mi turno</h3><p class="sub">Cargando…</p></div>';
   if(TU.hab===null)return '<div class="tu"><h3>⏱ Mi turno</h3><p class="sub">Consultando…</p></div>';
   if(!TU.hab&&personal())return `<div class="tu"><h3>⏱ Mi turno</h3><p class="est">Turno no habilitado</p><p class="sub">Su perfil (${esc(YO.nombre)}) no tiene el botón de turno. ${esGestor()?'Se activa solo; si no aparece, actualice la página.':'Pídale a la coordinación que lo habilite.'}</p><p class="nt">${esc(TU.msg)}</p></div>`;
@@ -2017,6 +2019,7 @@ document.addEventListener('click',e=>{
 });
 /* ---------- v28: accesos por persona, promesas de pago, cierres de mes y vista del asesor ---------- */
 let YO=null,PROM=null,promCarg=false,promErr='',CIE=null,cieCarg=false,cieErr='',USR=null,ACC=null,usrCarg=false,usrErr='',RES=null,nuevaClave=null,pubMsg=null;
+const esExterno=()=>!!YO&&YO.rol==='asesor'&&/externo/i.test(YO.sup||''),verExterna=()=>esGestor()||esExterno();
 const limitado=()=>!!YO&&(YO.rol==='asesor'||YO.rol==='lider'),esAdmin=()=>!YO||YO.rol==='admin',esGestor=()=>!YO||!limitado();
 const hoyBog=(mas=0)=>new Date(Date.now()+mas*864e5).toLocaleDateString('en-CA',{timeZone:'America/Bogota'});
 const ERRK={permiso:'Su acceso no permite esta acción',datos:'Revise los datos del formulario',clave:'Su usuario no tiene acceso al tablero',grande:'El resumen es demasiado grande',accion:'El servicio aún no está actualizado',existe:'Ya existe una persona con esa cédula',credenciales:'La clave actual no es correcta',corta:'La clave debe tener mínimo 6 caracteres',bloqueado:'Demasiados intentos. Espere 15 minutos.'};
