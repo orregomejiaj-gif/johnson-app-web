@@ -808,7 +808,7 @@ document.addEventListener('click',e=>{
   else if(t.hasAttribute('data-csin')){if(UI.tab==='ccontacto')UI.csin=!UI.csin;else{ir('ccontacto');UI.csin=true}UI.cp=0;render()}
   else if(t.hasAttribute('data-cs')){e.preventDefault();UI.cs=t.dataset.cs;UI.cp=0;$('#ctab').innerHTML=filasClientes()}
   else if(t.hasAttribute('data-cp')){UI.cp=+t.dataset.cp;$('#ctab').innerHTML=filasClientes()}
-  else if(t.hasAttribute('data-clim')){UI.cq=UI.ce=UI.fm=UI.cf=UI.ft=UI.fp='';UI.cmm='si';UI.csin=false;UI.cp=0;render(true)}
+  else if(t.hasAttribute('data-clim')){UI.cq=UI.ce=UI.fm=UI.cf=UI.ft=UI.fp=UI.fv='';UI.cmm='si';UI.csin=false;UI.cp=0;render(true)}
   else if(t.hasAttribute('data-cli')){e.preventDefault();const k=t.dataset.cli;if(UI.tab!=='cbuscar'&&UI.tab!=='ccontacto')ir('cbuscar');UI.cli=k;render(true);scrollTo(0,0)}
   else{const g=gestion(),ms=[...Array(nmes()).keys()];csv('clientes.csv',[['Cliente','Estado','Total año','Compras','Meses con compra','Ticket promedio',...ms.map(i=>'Valor '+MES[i]),...ms.map(i=>'Compras '+MES[i]),'Última compra','Días sin comprar','Compra cada (días)','Lo atendió','Área actual','Gestión','Nota'],...tablaClientes().map(c=>[c.t,c.est,Math.round(c.total),c.nc,c.activos,Math.round(c.ticket),...c.mm.map(x=>Math.round(x.n)),...c.mm.map(x=>x.c),dlabel(c.ult),c.rec,c.ciclo?Math.round(c.ciclo):'',c.v,c.area,g[c.k]?.e||'Pendiente',g[c.k]?.n||''])])}
 });
@@ -1130,12 +1130,52 @@ function reactivacion(){
   <p class="lee">Fueron clientes reales en los años del histórico: en su mejor año compraron <b>${short(sum(CLI,c=>c.mejorVal))}</b> entre todos. Estos son los 25 más grandes.</p>
   <div class="sc"><table><tr><th>Cliente</th><th>Mejor año</th><th>Compró ese año</th><th>Última compra</th><th>Días sin comprar</th><th>Lo atendía</th></tr>${top.map(c=>`<tr><td>${esc(nit(c.t,40))}</td><td>${c.mejorAnio}</td><td>${money(c.mejorVal)}</td><td>${fecha(c.ult)}</td><td>${c.rec}</td><td>${esc(c.v)}${c.area?' · '+esc(c.area):''}</td></tr>`).join('')}</table></div></div>`;
 }
+
+/* ===== v52: filtro por asesor (quién atendía al cliente) ===== */
+function panelAsesor(){
+  if(limitado())return '';
+  const base=cartera(['ce','fv']),REC3=['En riesgo','Comprando menos','Perdido'],m=new Map();
+  for(const c of base){const x=m.get(c.v)||{v:c.v,n:0,r:0,p:0,cm:0,val:0};x.n++;if(c.est==='Perdido'){x.p++;x.val+=c.prom}else if(c.est==='En riesgo'){x.r++;x.val+=c.prom}else if(c.est==='Comprando menos'){x.cm++;x.val+=c.prom}m.set(c.v,x)}
+  for(const c of CLI){if(UI.ar&&c.area!==UI.ar)continue;if(UI.as&&c.linea!==UI.as)continue;const x=m.get(c.v)||{v:c.v,n:0,r:0,p:0,cm:0,val:0,ina:0};x.ina=(x.ina||0)+1;m.set(c.v,x)}
+  const lista=[...m.values()].sort((a,b)=>(b.p+b.r)-(a.p+a.r)||b.val-a.val),sel=UI.fv&&m.get(UI.fv);
+  const opt=lista.map(x=>`<option value="${esc(x.v)}"${UI.fv===x.v?' selected':''}>${esc(nit(x.v,40))} · ${x.p} perdidos, ${x.r} en riesgo${x.ina?', '+x.ina+' inactivos':''}</option>`).join('');
+  let h=`<div class="card"><h3>🧑‍💼 Clientes por asesor <small>(quién atendió al cliente en su última compra)</small></h3><div class="filters"><select data-cf="fv"><option value="">Todos los asesores</option>${opt}</select>${UI.fv?'<button data-cf-x="fv">Quitar filtro</button>':''}</div>`;
+  if(!sel){
+    h+=`<div class="sc"><table><tr><th>Asesor</th><th>Clientes</th><th>Perdidos</th><th>En riesgo</th><th>Comprando menos</th><th>Inactivos (+12 meses)</th><th>Compra mensual en juego</th></tr>${lista.map(x=>`<tr class="clic" data-fv="${esc(x.v)}"><td><a href="#" data-fv="${esc(x.v)}">${esc(nit(x.v,40))}</a></td><td>${x.n}</td><td>${x.p}</td><td>${x.r}</td><td>${x.cm}</td><td>${x.ina||0}</td><td>${money(x.val)}</td></tr>`).join('')}</table></div><small>Toque un asesor para ver uno por uno los clientes que atendía y hoy están perdidos o en riesgo.</small></div>`;
+    return h;
+  }
+  const lost=base.filter(c=>REC3.includes(c.est)).sort((a,b)=>(a.est==='Perdido'?0:a.est==='En riesgo'?1:2)-(b.est==='Perdido'?0:b.est==='En riesgo'?1:2)||b.prom-a.prom),ina=CLI.filter(c=>c.v===UI.fv);
+  h+=`<p class="lee"><b>${esc(UI.fv)}</b> atendía ${sel.n.toLocaleString('es-CO')} clientes activos en el último año: <b>${sel.p}</b> perdidos, <b>${sel.r}</b> en riesgo y <b>${sel.cm}</b> comprando menos (${short(sel.val)} de compra mensual en juego)${ina.length?`, y <b>${ina.length}</b> inactivos hace más de 12 meses`:''}.</p>
+  <div class="sc"><table><tr><th>Cliente</th><th>Estado</th><th>Compra mensual prom.</th><th>Última compra</th><th>Días sin comprar</th><th>Compra cada</th><th>Mejor año</th></tr>${lost.map(c=>`<tr><td>${enlace(c)}</td><td>${cbadge(c.est)}</td><td>${money(c.prom)}</td><td>${fecha(c.ult)}</td><td>${c.rec}</td><td>${c.ciclo?Math.round(c.ciclo)+' días':'—'}</td><td>${c.mejorAnio}: ${short(c.mejorVal)}</td></tr>`).join('')||'<tr><td colspan="7">Sin clientes perdidos o en riesgo.</td></tr>'}</table></div>
+  ${ina.length?`<h4>Inactivos (más de 12 meses sin comprar)</h4><div class="sc"><table><tr><th>Cliente</th><th>Mejor año</th><th>Compró ese año</th><th>Última compra</th></tr>${ina.slice(0,30).map(c=>`<tr><td>${esc(nit(c.t,40))}</td><td>${c.mejorAnio}</td><td>${money(c.mejorVal)}</td><td>${fecha(c.ult)}</td></tr>`).join('')}</table></div>`:''}
+  <button data-csv-fv>Exportar esta lista</button></div>`;
+  return h;
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-fv],[data-cf-x],[data-csv-fv]');if(!t)return;
+  if(t.hasAttribute('data-csv-fv')){const a=cartera(['ce']).filter(c=>['En riesgo','Comprando menos','Perdido'].includes(c.est)).concat(CLI.filter(c=>c.v===UI.fv));csv('clientes-'+(UI.fv||'asesor').replace(/\s+/g,'-')+'.csv',[['Cliente','Estado','Compra mensual prom.','Última compra','Días sin comprar','Mejor año','Vendedor'],...a.map(c=>[c.t,c.est,Math.round(c.prom),fecha(c.ult),c.rec,c.mejorAnio+': '+Math.round(c.mejorVal),c.v])]);return}
+  e.preventDefault();if(t.hasAttribute('data-cf-x'))UI.fv='';else UI.fv=t.dataset.fv;UI.cp=0;render(true)});
+
+function explicaEstados(){
+  const f=(e,t)=>`<tr><td>${cbadge(e)}</td><td>${t}</td></tr>`;
+  return `<details class="card" open><summary><b>ℹ️ ¿Cómo se clasifica cada cliente?</b></summary>
+  <p class="lee">Cada cliente se mide con <b>todo su historial</b> (2024, 2025 y 2026). Primero se calcula su <b>ritmo de compra</b>: cada cuántos días suele comprar (la mitad de los intervalos entre sus últimas 13 compras). Luego se compara con los días que lleva sin comprar. El sistema revisa los estados en este orden y se queda con el primero que se cumpla:</p>
+  <div class="sc"><table><tr><th>Estado</th><th>Cuándo se asigna</th></tr>
+  ${f('Nuevo','Su <b>primera compra</b> en todo el histórico fue este mes.')}
+  ${f('Reactivado','Había pasado <b>6 meses o más sin comprar</b> y volvió a hacerlo en los últimos 90 días. Hay que atenderlo bien para que se quede.')}
+  ${f('Ocasional','Tiene menos de 3 compras, así que no se le puede medir un ritmo, y lleva <b>más de 60 días</b> sin comprar.')}
+  ${f('Perdido','Lleva <b>más de 90 días</b> sin comprar y además más del doble de su ritmo habitual. Si compraba cada 20 días, se considera perdido cuando pasa de 90.')}
+  ${f('En riesgo','Lleva <b>más de 21 días</b> sin comprar y más del doble de su ritmo (mínimo 7 días). Aún se puede recuperar con una llamada esta semana.')}
+  ${f('Comprando menos','Sigue comprando dentro de su ritmo, pero en los <b>últimos 3 meses compró menos del 60%</b> de su promedio de los 12 meses anteriores.')}
+  ${f('Activo','Compra dentro de su ritmo normal y sin caída fuerte. También los de pocas compras que compraron en los últimos 60 días.')}
+  <tr><td><span class="b n">⌛ Inactivo</span></td><td>Más de <b>12 meses</b> sin comprar. No cuenta en los estados de arriba; aparece en la lista «Para recuperar» y en el filtro por asesor.</td></tr></table></div>
+  <p class="nota">«Compra mensual» = promedio de los últimos 12 meses. «Atendía» = el vendedor de su última compra. Si el histórico de 2024 y 2025 no está cargado, los clientes se miden solo con lo que haya y pueden salir como «Nuevo».</p></details>`;
+}
 function vCartera(){
   if(!HS)return sinHist();
   const todos=cartera(['ce']),a=cartera(),sinMes=cartera(['fm']),sv=riesgo(todos).concat(todos.filter(c=>c.est==='Perdido')).filter(c=>c.sinVend);
   const porEst=CEST.map(([e])=>({n:e,v:sum(todos.filter(c=>c.est===e),c=>c.prom),c:CCOL[e],f:'ce:'+e}));
   const top=[...a].sort((x,y)=>y.total-x.total).slice(0,12),mx=Math.max(...top.map(c=>c.total),1);
-  return `${fuente()}${tarjetas2(todos)}
+  return `${fuente()}${panelAsesor()}${tarjetas2(todos)}${explicaEstados()}
   <div class="card lect" style="--c:${CCOL[UI.ce]||'#0f6b52'}"><h3>Lectura · ${UI.ce||'todos los clientes'}</h3>${lecturaCartera(a,todos)}</div>
   ${listaFiltrada(a)}
   <div class="grid2"><div class="card"><h3>Compra mensual por estado</h3>${dona(porEst,'al mes','Estado')}</div>
@@ -1180,7 +1220,7 @@ function vContacto(){
   const cl=seguimientoClientes(scope()),base=cartera(['ce']).filter(c=>REC.includes(c.est)&&(!UI.csin||c.sinVend)),a=base.filter(c=>!UI.ce||c.est===UI.ce);
   const top=a.slice(0,10),mx=Math.max(...top.map(c=>c.prom),1),g=gestion(),hechos=base.filter(c=>g[c.k]?.e&&g[c.k].e!=='Pendiente').length;
   return `<div class="hero">${kpi('Por recuperar',base.length.toLocaleString('es-CO')+' clientes',short(sum(base,c=>c.prom))+' de compra mensual','r')}${kpi('Ya gestionados',hechos.toLocaleString('es-CO'),pct(hechos/(base.length||1))+' de la lista (en este computador)')}${kpi('Los 10 primeros valen',short(sum(top,c=>c.prom)),'al mes: empiece por ellos','y')}</div>
-  <div class="card"><h3>Prioridad de llamada <small>(toque uno para abrirlo)</small></h3>${chips(REC,'Todos')}${top.map(c=>`<div class="row hb clic" data-cli="${esc(c.k)}" data-tip="${esc(c.t)}|${c.est}|${money(c.prom)} al mes|${c.rec} días sin comprar|${esc(c.v)}"><span>${esc(nit(c.t,30))}</span><div class="bar"><i style="width:${c.prom/mx*100}%;background:${CCOL[c.est]}"></i></div><em>${short(c.prom)}</em></div>`).join('')}</div>
+  ${panelAsesor()}<div class="card"><h3>Prioridad de llamada <small>(toque uno para abrirlo)</small></h3>${chips(REC,'Todos')}${top.map(c=>`<div class="row hb clic" data-cli="${esc(c.k)}" data-tip="${esc(c.t)}|${c.est}|${money(c.prom)} al mes|${c.rec} días sin comprar|${esc(c.v)}"><span>${esc(nit(c.t,30))}</span><div class="bar"><i style="width:${c.prom/mx*100}%;background:${CCOL[c.est]}"></i></div><em>${short(c.prom)}</em></div>`).join('')}</div>
   <div class="card"><h3>Lista de gestión</h3><div class="filters">${buscador()}<button data-csin>${UI.csin?'Ver todos':'Solo sin vendedor activo'}</button><button data-clim>Limpiar</button><button data-csv>Exportar lista</button></div><div id="ctab">${filasClientes()}</div></div>
   <div class="card"><h3>Compraron este mes y llevan más de 3 días hábiles sin volver</h3>${cl.length?`<div class="sc"><table><tr><th>Cliente</th><th>Compró en el mes</th><th>Última compra</th><th>Lo atendió</th></tr>${cl.map(c=>`<tr><td>${esc(c.k)}</td><td>${money(c.n)}</td><td>${dlabel(c.u)}</td><td>${esc(c.v)}</td></tr>`).join('')}</table></div>`:'<p>No hay clientes en esta condición.</p>'}</div>`;
 }
@@ -1883,16 +1923,16 @@ function vEscala(){
 const REC=['En riesgo','Comprando menos','Perdido'];
 const hay=k=>UI[k]!==undefined&&UI[k]!==null&&UI[k]!=='';
 const hayMeta=()=>['mp','mc','mv'].some(hay);
-const hayCli=()=>['ce','fm','cf','ft','fp'].some(hay);
+const hayCli=()=>['ce','fm','cf','ft','fp','fv'].some(hay);
 /* clientes del área/asesor con todos los filtros, menos los que se pidan omitir */
 function cartera(sin=[]){
   const u=k=>!sin.includes(k)&&hay(k);
   let base=enAlcance();
   if(u('ft'))base=[...base].sort((x,y)=>y.total-x.total).slice(0,+UI.ft);
-  return base.filter(c=>(!u('ce')||c.est===UI.ce)&&(!u('fm')||((c.mm[+UI.fm]?.n>0)===(UI.cmm!=='no')))&&(!u('cf')||(c.activos>=FREQ[UI.cf][1]&&c.activos<=FREQ[UI.cf][2]))&&(!u('fp')||c.rows.some(r=>r.d===UI.fp&&r.n>0)));
+  return base.filter(c=>(!u('ce')||c.est===UI.ce)&&(!u('fv')||c.v===UI.fv)&&(!u('fm')||((c.mm[+UI.fm]?.n>0)===(UI.cmm!=='no')))&&(!u('cf')||(c.activos>=FREQ[UI.cf][1]&&c.activos<=FREQ[UI.cf][2]))&&(!u('fp')||c.rows.some(r=>r.d===UI.fp&&r.n>0)));
 }
-const FNOM={ar:'Área',as:'Asesor',day:'Corte',mv:'Vendedor',mp:'Producto',mc:'Cliente',ce:'Estado',fm:'Mes',cf:'Frecuencia',ka:'Área',kv:'Vendedor',ke:'Edad',ks:'Empresa',kc:'Cliente',kn:'Compra',va:'Asesor',ft:'Los que más compran',fp:'Producto',des:'Desde'};
-const FSEC={meta:['ar','as','day','des','mv','mp','mc'],clientes:['ar','as','ce','fm','cf','ft','fp'],comisiones:['ar','as','day'],cartera:['ka','kv','ke','ks','kc','kn'],visitas:['va']};
+const FNOM={ar:'Área',as:'Asesor',day:'Corte',mv:'Vendedor',mp:'Producto',mc:'Cliente',ce:'Estado',fm:'Mes',cf:'Frecuencia',ka:'Área',kv:'Vendedor',ke:'Edad',ks:'Empresa',kc:'Cliente',kn:'Compra',va:'Asesor',ft:'Los que más compran',fp:'Producto',des:'Desde',fv:'Atendía'};
+const FSEC={meta:['ar','as','day','des','mv','mp','mc'],clientes:['ar','as','fv','ce','fm','cf','ft','fp'],comisiones:['ar','as','day'],cartera:['ka','kv','ke','ks','kc','kn'],visitas:['va']};
 function fTexto(k){
   const v=UI[k];
   if(k==='as')return M.lineas.find(l=>l.key===v)?.n||v;
