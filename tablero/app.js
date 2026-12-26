@@ -1221,6 +1221,22 @@ async function loadInv(file){
   try{INV=parseInv(new Uint8Array(await file.arrayBuffer()));INV.name=file.name;INVERR='';PRK='';return true}
   catch(e){console.error(e);INVERR=e.message;return false}
 }
+
+/* inventario desde Supabase (tabla inventario, precio1..4); se lee en vivo con la sesión de la app, nunca se guarda en el código */
+async function loadInvSupa(){
+  const k=await sesionApp();if(!k)return false;
+  const byC=new Map(),byD=new Map();let n=0,desde=0;
+  for(;;){
+    const r=await fetch(SUPA_U+'/rest/v1/inventario?select=codigo,descripcion,precio1,precio2,precio3,precio4&activo=eq.true&order=codigo',{headers:{apikey:SUPA_K,Authorization:'Bearer '+k,Range:desde+'-'+(desde+999),'Range-Unit':'items'}});
+    if(!r.ok)throw new Error('Supabase inventario: '+r.status);
+    const a=await r.json();
+    for(const x of a){const pr=[x.precio1,x.precio2,x.precio3,x.precio4].map(v=>+v||0);if(!pr.some(v=>v>0))continue;
+      const cod=ncod(x.codigo),des=ncod(x.descripcion);if(cod)byC.set(cod,pr);if(des)byD.set(des.replace(/^[A-Z]{1,3}\d{1,6}\s+/,''),pr);n++}
+    if(a.length<1000)break;desde+=1000;
+  }
+  if(!n)throw new Error('El inventario de Supabase no trae precios.');
+  INV={byC,byD,n,name:'inventario en Supabase'};INVERR='';PRK='';return true;
+}
 function listaDe(d){
   const t=String(d||'').trim(),m=t.match(/^([A-Za-z]{1,3}\d{1,6})\s+(.*)$/),cod=m?ncod(m[1]):'';
   return (cod&&INV.byC.get(cod))||INV.byD.get(ncod(m?m[2]:t))||null;
@@ -1247,7 +1263,7 @@ function precios(){
 function panelPrecios(){
   if(limitado())return '';
   const head=`<div class="card"><h3>💲 Precios que usan los clientes <small>(ventas del mes en curso contra el inventario)</small></h3>`;
-  if(!INV)return head+`<p class="lee">${INVERR?'⚠️ '+esc(INVERR):'Para este informe falta el <b>inventario con los precios 1, 2, 3 y 4</b>. Guárdelo en la carpeta de Drive del tablero con la palabra «inventario» en el nombre (Excel con las columnas Código, Descripción, Precio1, Precio2, Precio3 y Precio4). Se cruza con las ventas del mes para saber qué precio se le dio a cada cliente.'}</p></div>`;
+  if(!INV)return head+`<p class="lee">${INVERR?'⚠️ '+esc(INVERR):'Cargando el inventario con los precios 1 a 4 desde Supabase… Si no aparece en unos segundos, vuelva a abrir el tablero desde la app Johnson.'}</p></div>`;
   if(!M.rows.some(r=>r.u>0))return head+`<p class="lee">⚠️ La hoja «ejecucion» no trae la columna <b>Valor Unit</b>; sin ella no se puede saber el precio de cada venta.</p></div>`;
   const P=precios(),C=P.C,ids=C.filter(c=>c.dom>0),n1=ids.filter(c=>c.dom===1),n2=ids.filter(c=>c.dom===2),n3=ids.filter(c=>c.dom===3),n4=ids.filter(c=>c.dom===4),n34=n3.concat(n4),ning=C.filter(c=>c.dom===0);
   const val=(a,k)=>sum(a,c=>k?c.v[k]:c.v[1]+c.v[2]+c.v[3]+c.v[4]),tg=sum(P.vend,v=>v[1]+v[2]+v[3]+v[4]);
@@ -2211,7 +2227,8 @@ async function sincronizar(){
       if(mal.length&&HS){status('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.',true);throw new Error('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.')}
       if(await loadHist(fl)){vistos.his=mal.length?'':hver;HS.fallo=mal;!limitado()&&await copia('put','his',{files:fl.map(f=>({blob:f,name:f.name})),blob:fl[0],name:fl[0].name,ver:hver})}}
     if(!ocupado&&car&&M&&vistos.car!==car.id+car.modifiedTime){const f=await bajar(car);if(await loadCartera(f)){vistos.car=car.id+car.modifiedTime;!limitado()&&await copia('put','car',{blob:f,name:f.name,ver:vistos.car})}}
-    if(!ocupado&&inv&&M&&!limitado()&&vistos.inv!==inv.id+inv.modifiedTime){try{const f=await bajar(inv);if(await loadInv(f)){vistos.inv=inv.id+inv.modifiedTime;render(true)}}catch(e){console.error(e);INVERR=e.message}}
+    if(!ocupado&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&(Date.now()-(vistos.invT||0)>6e5||!INV)){vistos.invT=Date.now();try{if(await loadInvSupa())render(true)}catch(e){console.error(e);if(!INV)INVERR=e.message}}
+    if(!ocupado&&inv&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&vistos.inv!==inv.id+inv.modifiedTime){try{const f=await bajar(inv);if(await loadInv(f)){vistos.inv=inv.id+inv.modifiedTime;render(true)}}catch(e){console.error(e);INVERR=e.message}}
     if(M&&!ocupado)status(`${clave?'Conectado':'Drive conectado'} · ventas hasta el ${dlabel(M.max)} · archivo del ${new Date(act.modifiedTime).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})}${his?'':' · sin histórico en la carpeta'} · revisado ${new Date().toLocaleTimeString('es-CO')}`);
   }catch(e){console.error(e);status(e.message,true);if(SERV()&&!M)aviso('No fue posible cargar la información',e.message)}
   finally{leyendo=false;if(token||clave)ciclo=setTimeout(sincronizar,playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])')?10000:60000)}
