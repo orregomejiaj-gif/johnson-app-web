@@ -19,8 +19,9 @@ function parse(buf){
   const panel=find('Panel'), ej=find('ejecucion'), dh=find('Dias Habiles'), par=find('Parametros'), mt=find(wb.SheetNames.some(n=>n.trim().toLowerCase()==='comisiones')?'comisiones':'metas');
   const H=ej[0].map(h=>String(h||'').trim().toLowerCase());
   const col=n=>{const i=H.findIndex(h=>h.startsWith(n));if(i<0)throw new Error('En "ejecucion" falta la columna '+n);return i};
-  const c={v:col('vendedor'),doc:col('documento'),f:col('fecha'),t:col('tercero'),d:col('descrip'),q:col('cantidad'),n:col('venta neta'),tipo:col('tipo doc'),k:col('clave'),a:col('área')};
-  let rows=ej.slice(1).filter(r=>r[c.v]&&typeof r[c.f]==='number').map(r=>({v:r[c.v],doc:r[c.doc],f:Math.floor(r[c.f]),t:r[c.t]||'',d:r[c.d]||'',q:num(r[c.q]),n:num(r[c.n]),tipo:r[c.tipo],k:String(r[c.k]||''),a:String(r[c.a]||'')}));
+  const cs=n=>H.findIndex(h=>h.startsWith(n));
+  const c={u:cs('valor unit'),dsc:cs('descuento'),v:col('vendedor'),doc:col('documento'),f:col('fecha'),t:col('tercero'),d:col('descrip'),q:col('cantidad'),n:col('venta neta'),tipo:col('tipo doc'),k:col('clave'),a:col('área')};
+  let rows=ej.slice(1).filter(r=>r[c.v]&&typeof r[c.f]==='number').map(r=>({v:r[c.v],doc:r[c.doc],f:Math.floor(r[c.f]),t:r[c.t]||'',d:r[c.d]||'',q:num(r[c.q]),n:num(r[c.n]),u:c.u>=0?num(r[c.u]):0,dsc:c.dsc>=0&&typeof r[c.dsc]==='number'?r[c.dsc]:0,tipo:r[c.tipo],k:String(r[c.k]||''),a:String(r[c.a]||'')}));
   if(!rows.length)throw new Error('La hoja "ejecucion" no tiene ventas');
   const max=rows.reduce((m,r)=>Math.max(m,r.f),0), mes=ym(max);
   rows=rows.filter(r=>ym(r.f)===mes);
@@ -1194,12 +1195,93 @@ document.addEventListener('click',e=>{
   const c=h.parentElement,C=colCargar(),k=h.dataset.colk;
   c.classList.toggle('colapsada');if(c.classList.contains('colapsada'))C.add(k);else C.delete(k);colGuardar();
 });
+
+/* ===== v56: precios usados por los clientes (ventas del mes en curso contra el inventario) ===== */
+let INV=null,INVERR='',PRK='',PRR=null;
+const ncod=s=>String(s||'').trim().toUpperCase().replace(/\s+/g,' ');
+function parseInv(buf){
+  const wb=XLSX.read(buf,{type:'array',cellFormula:false,cellHTML:false}),byC=new Map(),byD=new Map();let n=0;
+  for(const name of wb.SheetNames){
+    const a=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
+    let hi=-1,P=[],ic=-1,id=-1;
+    for(let i=0;i<Math.min(a.length,25);i++){const H=(a[i]||[]).map(h=>String(h||'').trim().toLowerCase());
+      const ps=[1,2,3,4].map(k=>H.findIndex(h=>new RegExp('^precio\\s*[_ -]?'+k+'\\b').test(h)||new RegExp('^(lista|p)\\s*'+k+'$').test(h)));
+      if(ps.filter(x=>x>=0).length>=2){hi=i;P=ps;ic=H.findIndex(h=>/^(c[oó]digo|codigo|ref|referencia|sku|item)/.test(h));id=H.findIndex(h=>/descrip|nombre|producto|art[ií]culo/.test(h));break}}
+    if(hi<0)continue;
+    for(const r of a.slice(hi+1)){
+      const pr=P.map(i=>i>=0?(typeof r[i]==='number'?r[i]:parseFloat(String(r[i]||'').replace(/[^\d.,-]/g,'').replace(/\.(?=\d{3}\b)/g,'').replace(',','.'))||0):0);
+      if(!pr.some(x=>x>0))continue;
+      const cod=ic>=0?ncod(r[ic]):'',des=id>=0?ncod(r[id]):'';
+      if(cod)byC.set(cod,pr);if(des)byD.set(des.replace(/^[A-Z]{1,3}\d{1,6}\s+/,''),pr);n++}
+  }
+  if(!n)throw new Error('No encontré precios en el inventario. Se necesitan las columnas Código, Descripción y Precio1…Precio4.');
+  return {byC,byD,n};
+}
+async function loadInv(file){
+  try{INV=parseInv(new Uint8Array(await file.arrayBuffer()));INV.name=file.name;INVERR='';PRK='';return true}
+  catch(e){console.error(e);INVERR=e.message;return false}
+}
+function listaDe(d){
+  const t=String(d||'').trim(),m=t.match(/^([A-Za-z]{1,3}\d{1,6})\s+(.*)$/),cod=m?ncod(m[1]):'';
+  return (cod&&INV.byC.get(cod))||INV.byD.get(ncod(m?m[2]:t))||null;
+}
+const ptier=(u,L)=>{const ok=[];L.forEach((p,i)=>{if(p>0){for(const x of [p,p/1.19,p/1.08,p/1.05]){if(Math.abs(u-x)<=Math.max(2,x*0.012)){ok.push(i+1);break}}}});return ok};
+function precios(){
+  const key=(INV?INV.name+INV.n:'')+'|'+M.rows.length+'|'+M.corte+'|'+clientes().length+'|'+LMAP.size;if(PRK===key&&PRR)return PRR;
+  const T={1:0,2:0,3:0,4:0},lines=[],noInv=new Map(),cli=new Map(),vend=new Map(),sinU=[];let tot=0,sinMatch=0,sinProd=0,okN=0,vOk=0,vNo=0,vNoProd=0;
+  for(const r of M.rows){
+    if(!(r.n>0)||!(r.q>0)||/^S\d/i.test(r.d))continue;               // sin devoluciones ni servicios (fletes, domicilios)
+    const u=r.u>0?r.u:r.n/r.q,L=listaDe(r.d);tot++;
+    const v=vend.get(r.v)||{v:r.v,1:0,2:0,3:0,4:0,0:0,x:0};vend.set(r.v,v);
+    if(!L){sinProd++;vNoProd+=r.n;v.x+=r.n;const k=r.d.replace(/\s+/g,' ').trim().slice(0,60);const z=noInv.get(k)||{d:k,n:0,c:0};z.n+=r.n;z.c++;noInv.set(k,z);continue}
+    const ok=ptier(u,L);
+    if(!ok.length){sinMatch++;vNo+=r.n;v[0]+=r.n;lines.push({r,u,L,cerca:L.map((p,i)=>p>0?{i:i+1,d:Math.abs(u-p)/p}:null).filter(Boolean).sort((a,b)=>a.d-b.d)[0]});continue}
+    const t=ok[0];okN++;vOk+=r.n;T[t]++;v[t]+=r.n;
+    if(!anon(r.t)){const k=cid(r.t),c=cli.get(k)||{k,t:r.t,v:{1:0,2:0,3:0,4:0},v0:0,n:0,vend:new Set()};c.v[t]+=r.n;c.n++;c.vend.add(r.v);cli.set(k,c)}
+  }
+  for(const l of lines)if(!anon(l.r.t)){const k=cid(l.r.t),c=cli.get(k)||{k,t:l.r.t,v:{1:0,2:0,3:0,4:0},v0:0,n:0,vend:new Set()};c.v0+=l.r.n;cli.set(k,c)}
+  const C=[...cli.values()].map(c=>{const e=Object.entries(c.v).sort((a,b)=>b[1]-a[1])[0];c.dom=e[1]>0?+e[0]:0;c.tot=sum(Object.values(c.v),x=>x)+c.v0;c.usa={1:c.v[1]>0,2:c.v[2]>0,3:c.v[3]>0,4:c.v[4]>0};return c});
+  PRR={tot,okN,sinMatch,sinProd,vOk,vNo,vNoProd,lines:lines.sort((a,b)=>b.r.n-a.r.n),noInv:[...noInv.values()].sort((a,b)=>b.n-a.n),C,vend:[...vend.values()].sort((a,b)=>sum([1,2,3,4,0],k=>b[k])-sum([1,2,3,4,0],k=>a[k]))};
+  PRK=key;return PRR;
+}
+function panelPrecios(){
+  if(limitado())return '';
+  const head=`<div class="card"><h3>💲 Precios que usan los clientes <small>(ventas del mes en curso contra el inventario)</small></h3>`;
+  if(!INV)return head+`<p class="lee">${INVERR?'⚠️ '+esc(INVERR):'Para este informe falta el <b>inventario con los precios 1, 2, 3 y 4</b>. Guárdelo en la carpeta de Drive del tablero con la palabra «inventario» en el nombre (Excel con las columnas Código, Descripción, Precio1, Precio2, Precio3 y Precio4). Se cruza con las ventas del mes para saber qué precio se le dio a cada cliente.'}</p></div>`;
+  if(!M.rows.some(r=>r.u>0))return head+`<p class="lee">⚠️ La hoja «ejecucion» no trae la columna <b>Valor Unit</b>; sin ella no se puede saber el precio de cada venta.</p></div>`;
+  const P=precios(),C=P.C,ids=C.filter(c=>c.dom>0),n1=ids.filter(c=>c.dom===1),n2=ids.filter(c=>c.dom===2),n3=ids.filter(c=>c.dom===3),n4=ids.filter(c=>c.dom===4),n34=n3.concat(n4),ning=C.filter(c=>c.dom===0);
+  const val=(a,k)=>sum(a,c=>k?c.v[k]:c.v[1]+c.v[2]+c.v[3]+c.v[4]),tg=sum(P.vend,v=>v[1]+v[2]+v[3]+v[4]);
+  const card=(k,t,a,col)=>`<button class="${UI.pr===k?'on':''}" style="--c:${col}" data-pr="${k}"><span><i>💲</i>${t}</span><b>${a.length.toLocaleString('es-CO')}</b><small>${short(sum(a,c=>c.v[1]+c.v[2]+c.v[3]+c.v[4]))} · clientes</small></button>`;
+  const usan=k=>C.filter(c=>c.usa[k]).length;
+  let h=head+`<p class="lee">Se cruzaron <b>${P.tot.toLocaleString('es-CO')}</b> líneas de venta de ${MESX[ym(M.corte)%12]} con el inventario (<b>${INV.n.toLocaleString('es-CO')}</b> productos, archivo «${esc(INV.name)}»). El precio de cada venta es el «Valor Unit» comparado con los precios 1 a 4 del producto. Cada cliente se ubica en el precio donde más compró en el mes.</p>
+  <div class="est">${card('1','Precio 1',n1,'#2a78d6')}${card('2','Precio 2',n2,'#1baf7a')}${card('34','Precios 3 y 4',n34,'#eb6834')}${card('0','Sin coincidencia',ning,'#d03b3b')}</div>
+  <div class="sc"><table><tr><th>Precio</th><th>Clientes (su precio principal)</th><th>Clientes que lo usaron alguna vez</th><th>Venta del mes</th><th>% de la venta</th></tr>
+  ${[1,2,3,4].map(k=>{const a=ids.filter(c=>c.dom===k),vv=C.reduce((s,c)=>s+c.v[k],0);return `<tr><td><b>Precio ${k}</b></td><td>${a.length.toLocaleString('es-CO')}</td><td>${usan(k).toLocaleString('es-CO')}</td><td>${money(vv)}</td><td>${pct(tg?vv/tg:0)}</td></tr>`}).join('')}</table></div>
+  <p class="nota">Un cliente puede comprar con varios precios; aquí se cuenta una vez en el precio donde más compró y, en la segunda columna, en todos los que usó. Si dos precios del inventario son iguales, la venta se asigna al más bajo. «Sin coincidencia» = clientes cuya compra del mes no coincide con ningún precio de lista.</p>`;
+  if(UI.pr){
+    const g={'1':n1,'2':n2,'34':n34,'0':ning}[UI.pr]||[],ord=[...g].sort((a,b)=>b.tot-a.tot).slice(0,60);
+    h+=`<h4>${{'1':'Clientes con Precio 1','2':'Clientes con Precio 2','34':'Clientes con Precios 3 y 4','0':'Clientes sin coincidencia de precio'}[UI.pr]} <small>(${g.length.toLocaleString('es-CO')}${g.length>60?' · los 60 que más compraron':''})</small></h4>
+    <div class="sc"><table><tr><th>Cliente</th><th>Precio principal</th><th>P1</th><th>P2</th><th>P3</th><th>P4</th><th>Sin coincidencia</th><th>Vendedor</th></tr>${ord.map(c=>`<tr><td>${enlaceC({...c,est:'x'})}</td><td>${c.dom?'Precio '+c.dom:'—'}</td><td>${money(c.v[1])}</td><td>${money(c.v[2])}</td><td>${money(c.v[3])}</td><td>${money(c.v[4])}</td><td>${money(c.v0)}</td><td>${esc(nit([...c.vend].join(', '),36))}</td></tr>`).join('')||'<tr><td colspan="8">Sin clientes.</td></tr>'}</table></div>`;
+  }
+  h+=`<h4>Por vendedor <small>(venta del mes por precio usado)</small></h4><div class="sc"><table><tr><th>Vendedor</th><th>Precio 1</th><th>Precio 2</th><th>Precio 3</th><th>Precio 4</th><th>Sin coincidencia</th><th>Producto sin precio en inventario</th></tr>${P.vend.slice(0,25).map(v=>`<tr><td>${esc(nit(v.v,36))}</td><td>${money(v[1])}</td><td>${money(v[2])}</td><td>${money(v[3])}</td><td>${money(v[4])}</td><td${v[0]>0?' style="color:#d03b3b"':''}>${money(v[0])}</td><td>${money(v.x)}</td></tr>`).join('')}</table></div></div>`;
+  // alerta
+  const al=P.lines;
+  h+=`<div class="card ${al.length?'warn':''}"><h3>🚨 Alerta: ventas con un precio que no coincide con ninguna lista <small>(${al.length.toLocaleString('es-CO')} líneas · ${short(P.vNo)})</small></h3>${al.length?`<p class="lee">En estas ventas el valor unitario facturado <b>no es igual al Precio 1, 2, 3 ni 4</b> del inventario. Puede ser un precio digitado a mano, un descuento aplicado al precio o un inventario desactualizado. Revíselas (las 40 de mayor valor):</p>
+  <div class="sc"><table><tr><th>Fecha</th><th>Factura</th><th>Cliente</th><th>Vendedor</th><th>Producto</th><th>Cant.</th><th>Precio facturado</th><th>Lista P1</th><th>P2</th><th>P3</th><th>P4</th><th>Más cercano</th></tr>${al.slice(0,40).map(x=>`<tr><td>${dlabel(x.r.f)}</td><td>${esc(x.r.doc||'')}</td><td>${esc(nit(x.r.t,28))}</td><td>${esc(nit(x.r.v,22))}</td><td>${esc(nit(x.r.d,34))}</td><td>${x.r.q}</td><td><b>${money(x.u)}</b></td>${x.L.map(p=>`<td>${p>0?money(p):'—'}</td>`).join('')}<td>${x.cerca?'P'+x.cerca.i+' ('+(x.cerca.d*100).toFixed(1).replace('.',',')+'% de diferencia)':'—'}</td></tr>`).join('')}</table></div><button data-csv-pr>Exportar todas las alertas</button>`:'<p>✓ Todas las ventas del mes coinciden con alguno de los cuatro precios del inventario.</p>'}
+  ${P.noInv.length?`<h4>Productos vendidos que no están en el inventario <small>(${P.sinProd.toLocaleString('es-CO')} líneas · ${short(P.vNoProd)})</small></h4><div class="sc"><table><tr><th>Producto</th><th>Líneas</th><th>Venta</th></tr>${P.noInv.slice(0,12).map(x=>`<tr><td>${esc(x.d)}</td><td>${x.c}</td><td>${money(x.n)}</td></tr>`).join('')}</table></div>`:''}</div>`;
+  return h;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-pr]');
+  if(b){UI.pr=UI.pr===b.dataset.pr?'':b.dataset.pr;render(true);return}
+  if(e.target.closest('[data-csv-pr]')&&INV){const P=precios();csv('alerta-precios.csv',[['Fecha','Factura','Cliente','Vendedor','Producto','Cantidad','Precio facturado','Precio 1','Precio 2','Precio 3','Precio 4'],...P.lines.map(x=>[fecha(x.r.f),x.r.doc,x.r.t,x.r.v,x.r.d,x.r.q,Math.round(x.u),...x.L.map(p=>Math.round(p))])])}
+});
 function vCartera(){
   if(!HS)return sinHist();
   const todos=cartera(['ce']),a=cartera(),sinMes=cartera(['fm']),sv=riesgo(todos).concat(todos.filter(c=>c.est==='Perdido')).filter(c=>c.sinVend);
   const porEst=CEST.map(([e])=>({n:e,v:sum(todos.filter(c=>c.est===e),c=>c.prom),c:CCOL[e],f:'ce:'+e}));
   const top=[...a].sort((x,y)=>y.total-x.total).slice(0,12),mx=Math.max(...top.map(c=>c.total),1);
-  return `${fuente()}${explicaEstados()}${tarjetas2(todos)}${panelAsesor()}
+  return `${fuente()}${explicaEstados()}${tarjetas2(todos)}${panelPrecios()}${panelAsesor()}
   <div class="card lect" style="--c:${CCOL[UI.ce]||'#0f6b52'}"><h3>Lectura · ${UI.ce||'todos los clientes'}</h3>${lecturaCartera(a,todos)}</div>
   ${listaFiltrada(a)}
   <div class="grid2"><div class="card"><h3>Compra mensual por estado</h3>${dona(porEst,'al mes','Estado')}</div>
@@ -2116,7 +2198,7 @@ async function sincronizar(){
   try{
     if(clave&&!YO&&SERV())await identificar();
     const fs=(await listar()).filter(f=>/\.xls[xm]$/i.test(f.name)||f.mimeType==='application/vnd.google-apps.spreadsheet').sort((a,b)=>b.modifiedTime.localeCompare(a.modifiedTime));
-    const act=fs.find(f=>/seguimiento/i.test(f.name)), car=fs.find(f=>/cartera/i.test(f.name)&&f!==act), hiss=fs.filter(f=>f!==act&&f!==car&&/hist[oó]ric|por_asesor|enero/i.test(f.name)),his=hiss[0],hver=hiss.map(f=>f.id+f.modifiedTime).join(',');
+    const act=fs.find(f=>/seguimiento/i.test(f.name)), car=fs.find(f=>/cartera/i.test(f.name)&&f!==act), hiss=fs.filter(f=>f!==act&&f!==car&&/hist[oó]ric|por_asesor|enero/i.test(f.name)),inv=fs.find(f=>/inventario|lista.?de.?precios|precios/i.test(f.name)&&f!==act&&f!==car&&!hiss.includes(f)),his=hiss[0],hver=hiss.map(f=>f.id+f.modifiedTime).join(',');
     if(!act)throw new Error('En la carpeta no hay un Excel cuyo nombre contenga "seguimiento"');
     const ocupado=playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])');
     if(!ocupado&&vistos.act!==act.id+act.modifiedTime){status('Descargando '+act.name+'…');const f=await bajar(act);if(await load(f)){vistos.act=act.id+act.modifiedTime;!limitado()&&await copia('put','act',{blob:f,name:f.name,ver:vistos.act,fecha:act.modifiedTime})}}
@@ -2129,6 +2211,7 @@ async function sincronizar(){
       if(mal.length&&HS){status('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.',true);throw new Error('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.')}
       if(await loadHist(fl)){vistos.his=mal.length?'':hver;HS.fallo=mal;!limitado()&&await copia('put','his',{files:fl.map(f=>({blob:f,name:f.name})),blob:fl[0],name:fl[0].name,ver:hver})}}
     if(!ocupado&&car&&M&&vistos.car!==car.id+car.modifiedTime){const f=await bajar(car);if(await loadCartera(f)){vistos.car=car.id+car.modifiedTime;!limitado()&&await copia('put','car',{blob:f,name:f.name,ver:vistos.car})}}
+    if(!ocupado&&inv&&M&&!limitado()&&vistos.inv!==inv.id+inv.modifiedTime){try{const f=await bajar(inv);if(await loadInv(f)){vistos.inv=inv.id+inv.modifiedTime;render(true)}}catch(e){console.error(e);INVERR=e.message}}
     if(M&&!ocupado)status(`${clave?'Conectado':'Drive conectado'} · ventas hasta el ${dlabel(M.max)} · archivo del ${new Date(act.modifiedTime).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})}${his?'':' · sin histórico en la carpeta'} · revisado ${new Date().toLocaleTimeString('es-CO')}`);
   }catch(e){console.error(e);status(e.message,true);if(SERV()&&!M)aviso('No fue posible cargar la información',e.message)}
   finally{leyendo=false;if(token||clave)ciclo=setTimeout(sincronizar,playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])')?10000:60000)}
