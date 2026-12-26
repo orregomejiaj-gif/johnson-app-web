@@ -1243,7 +1243,7 @@ function listaDe(d){
 }
 const ptier=(u,L)=>{const ok=[];L.forEach((p,i)=>{if(p>0){for(const x of [p,p/1.19,p/1.08,p/1.05]){if(Math.abs(u-x)<=Math.max(2,x*0.012)){ok.push(i+1);break}}}});return ok};
 function precios(){
-  const key=(INV?INV.name+INV.n:'')+'|'+M.rows.length+'|'+M.corte+'|'+clientes().length+'|'+LMAP.size;if(PRK===key&&PRR)return PRR;
+  const key=(INV?INV.name+INV.n:'')+'|'+M.rows.length+'|'+M.corte+'|'+LMAP.size;if(PRK===key&&PRR)return PRR;
   const T={1:0,2:0,3:0,4:0},lines=[],noInv=new Map(),cli=new Map(),vend=new Map(),sinU=[];let tot=0,sinMatch=0,sinProd=0,okN=0,vOk=0,vNo=0,vNoProd=0;
   for(const r of M.rows){
     if(!(r.n>0)||!(r.q>0)||/^S\d/i.test(r.d))continue;               // sin devoluciones ni servicios (fletes, domicilios)
@@ -1293,7 +1293,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-csv-pr]')&&INV){const P=precios();csv('alerta-precios.csv',[['Fecha','Factura','Cliente','Vendedor','Producto','Cantidad','Precio facturado','Precio 1','Precio 2','Precio 3','Precio 4'],...P.lines.map(x=>[fecha(x.r.f),x.r.doc,x.r.t,x.r.v,x.r.d,x.r.q,Math.round(x.u),...x.L.map(p=>Math.round(p))])])}
 });
 function vCartera(){
-  if(!HS)return sinHist();
+  if(!HS)return sinHist()+panelPrecios();
   const todos=cartera(['ce']),a=cartera(),sinMes=cartera(['fm']),sv=riesgo(todos).concat(todos.filter(c=>c.est==='Perdido')).filter(c=>c.sinVend);
   const porEst=CEST.map(([e])=>({n:e,v:sum(todos.filter(c=>c.est===e),c=>c.prom),c:CCOL[e],f:'ce:'+e}));
   const top=[...a].sort((x,y)=>y.total-x.total).slice(0,12),mx=Math.max(...top.map(c=>c.total),1);
@@ -2218,6 +2218,8 @@ async function sincronizar(){
     if(!act)throw new Error('En la carpeta no hay un Excel cuyo nombre contenga "seguimiento"');
     const ocupado=playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])');
     if(!ocupado&&vistos.act!==act.id+act.modifiedTime){status('Descargando '+act.name+'…');const f=await bajar(act);if(await load(f)){vistos.act=act.id+act.modifiedTime;!limitado()&&await copia('put','act',{blob:f,name:f.name,ver:vistos.act,fecha:act.modifiedTime})}}
+    if(!ocupado&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&(Date.now()-(vistos.invT||0)>6e5||!INV)){vistos.invT=Date.now();try{if(await loadInvSupa())render(true)}catch(e){console.error(e);if(!INV)INVERR=e.message}}
+    if(!ocupado&&inv&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&vistos.inv!==inv.id+inv.modifiedTime){try{const f=await bajar(inv);if(await loadInv(f)){vistos.inv=inv.id+inv.modifiedTime;render(true)}}catch(e){console.error(e);INVERR=e.message}}
     if(!ocupado&&his&&M&&vistos.his!==hver){const fl=[],mal=[];
       HDESC={n:hiss.length,listos:0,fallos:0};if(!HS&&typeof render==='function')render();
       status('Descargando el histórico ('+hiss.length+' archivos)…');
@@ -2227,8 +2229,6 @@ async function sincronizar(){
       if(mal.length&&HS){status('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.',true);throw new Error('No se pudo descargar «'+mal.join('», «')+'». Se mantienen los datos anteriores y se reintenta en un minuto.')}
       if(await loadHist(fl)){vistos.his=mal.length?'':hver;HS.fallo=mal;!limitado()&&await copia('put','his',{files:fl.map(f=>({blob:f,name:f.name})),blob:fl[0],name:fl[0].name,ver:hver})}}
     if(!ocupado&&car&&M&&vistos.car!==car.id+car.modifiedTime){const f=await bajar(car);if(await loadCartera(f)){vistos.car=car.id+car.modifiedTime;!limitado()&&await copia('put','car',{blob:f,name:f.name,ver:vistos.car})}}
-    if(!ocupado&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&(Date.now()-(vistos.invT||0)>6e5||!INV)){vistos.invT=Date.now();try{if(await loadInvSupa())render(true)}catch(e){console.error(e);if(!INV)INVERR=e.message}}
-    if(!ocupado&&inv&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&vistos.inv!==inv.id+inv.modifiedTime){try{const f=await bajar(inv);if(await loadInv(f)){vistos.inv=inv.id+inv.modifiedTime;render(true)}}catch(e){console.error(e);INVERR=e.message}}
     if(M&&!ocupado)status(`${clave?'Conectado':'Drive conectado'} · ventas hasta el ${dlabel(M.max)} · archivo del ${new Date(act.modifiedTime).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})}${his?'':' · sin histórico en la carpeta'} · revisado ${new Date().toLocaleTimeString('es-CO')}`);
   }catch(e){console.error(e);status(e.message,true);if(SERV()&&!M)aviso('No fue posible cargar la información',e.message)}
   finally{leyendo=false;if(token||clave)ciclo=setTimeout(sincronizar,playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])')?10000:60000)}
