@@ -782,13 +782,14 @@ function tablaClientes(){
   const a=cartera().filter(c=>(UI.tab!=='ccontacto'||REC.includes(c.est))&&(!UI.csin||c.sinVend)&&q.every(w=>(c.t+' '+c.v+' '+(c.al||'')).toLowerCase().includes(w)));
   const orden={total:c=>c.total,prom:c=>c.prom,nc:c=>c.nc,ticket:c=>c.ticket,rec:c=>c.rec,tend:c=>c.tend??-9e9,activos:c=>c.activos,nombre:c=>c.t};
   const k=UI.cs||'total';
+  if(k==='ciudad'){const cx=c=>{const x=ctc(c)||{};return [(x.ciu||'zzz'),(x.dir||'')]};return a.sort((p,q)=>{const A=cx(p),B=cx(q);return A[0].localeCompare(B[0])||A[1].localeCompare(B[1])})}
   return a.sort(k==='nombre'?(x,y)=>x.t.replace(/^\d+\s*/,'').localeCompare(y.t.replace(/^\d+\s*/,'')):(x,y)=>orden[k](y)-orden[k](x));
 }
 function filasClientes(){
   const a=tablaClientes(),g=gestion(),E=['Pendiente','Llamado','Visitado','Hizo pedido','No le interesa'],PP=50,pags=Math.max(Math.ceil(a.length/PP),1),p=Math.min(UI.cp||0,pags-1),ver=a.slice(p*PP,p*PP+PP);
   const th=(k,t)=>`<th><a href="#" data-cs="${k}">${t}${(UI.cs||'total')===k?' ↓':''}</a></th>`,nombre=c=>`<td><a href="#" data-cli="${esc(c.k)}">${esc(c.t)}</a></td>`;
   let h;
-  if(UI.tab==='ccontacto')h=`<tr>${th('nombre','Cliente')}<th>Estado</th>${th('prom','Compra mensual prom.')}<th>Última compra</th>${th('rec','Días sin comprar')}<th>Compra cada</th><th>Lo atendió</th>${CONT?'<th>Contacto</th>':''}<th>Gestión</th><th>Motivo / nota</th></tr>${ver.map(c=>`<tr>${nombre(c)}<td>${cbadge(c.est)}</td><td>${money(c.prom)}</td><td>${fecha(c.ult)}</td><td>${c.rec}</td><td>${c.ciclo?Math.round(c.ciclo)+' días':'—'}</td><td>${esc(c.v)}${c.sinVend?' <span class="b n">sin ventas este mes</span>':''}</td>${CONT?'<td>'+contactoCel(c)+'</td>':''}<td><select data-ge="${esc(c.k)}">${opts(E,g[c.k]?.e||'Pendiente')}</select></td><td><input data-gn="${esc(c.k)}" value="${esc(g[c.k]?.n||'')}"></td></tr>`).join('')}`;
+  if(UI.tab==='ccontacto')h=`<tr>${th('nombre','Cliente')}<th>Estado</th>${th('prom','Compra mensual prom.')}<th>Última compra</th>${th('rec','Días sin comprar')}<th>Compra cada</th><th>Lo atendió</th>${CONT?th('ciudad','Ciudad')+'<th>Teléfono</th><th>Dirección</th>':''}<th>Gestión</th><th>Motivo / nota</th></tr>${ver.map(c=>`<tr>${nombre(c)}<td>${cbadge(c.est)}</td><td>${money(c.prom)}</td><td>${fecha(c.ult)}</td><td>${c.rec}</td><td>${c.ciclo?Math.round(c.ciclo)+' días':'—'}</td><td>${esc(c.v)}${c.sinVend?' <span class="b n">sin ventas este mes</span>':''}</td>${CONT?(x=>'<td>'+(x&&x.ciu?esc(x.ciu):'—')+'</td><td>'+(x?telsHtml(x):'—')+'</td><td>'+(x&&x.dir&&x.dir!=='0'?esc(x.dir):'—')+'</td>')(ctc(c)):''}<td><select data-ge="${esc(c.k)}">${opts(E,g[c.k]?.e||'Pendiente')}</select></td><td><input data-gn="${esc(c.k)}" value="${esc(g[c.k]?.n||'')}"></td></tr>`).join('')}`;
   else{const [,val,fmt]=METRICA[UI.cv||'n'];
     h=`<tr>${th('nombre','Cliente')}<th>Estado</th>${[...Array(nmes()).keys()].map(i=>`<th>${MES[i]}${i===nmes()-1?'*':''}</th>`).join('')}${th('total','Total año')}${th('nc','Compras')}${th('activos','Meses')}${th('ticket','Ticket')}${th('tend','Tendencia')}</tr>${ver.map(c=>{const mx=Math.max(...c.mm.map(val),1);return `<tr>${nombre(c)}<td>${cbadge(c.est)}</td>${c.mm.map((x,i)=>{const v=val(x);return `<td class="hc" style="background:rgba(42,120,214,${v>0?(.1+.55*v/mx).toFixed(2):0})" data-tip="${MES[i]}|${money(x.n)}|${x.c} compras|${Math.round(x.q)} unidades">${fmt(v)}</td>`}).join('')}<td><b>${short(c.total)}</b></td><td>${c.nc}</td><td>${c.activos}</td><td>${short(c.ticket)}</td><td>${flecha(c.tend)}</td></tr>`}).join('')}`}
   return `<div class="sc"><table class="mx">${h}</table></div><div class="pag"><button data-cp="${p-1}" ${p?'':'disabled'}>‹ Anterior</button><span>Página ${p+1} de ${pags} · ${a.length.toLocaleString('es-CO')} clientes · ${short(sum(a,c=>c.total))} en el año</span><button data-cp="${p+1}" ${p<pags-1?'':'disabled'}>Siguiente ›</button></div>`;
@@ -811,6 +812,7 @@ const fuente=()=>`${HS&&HS.fallo&&HS.fallo.length?`<div class="card warn"><p><b>
 const o=(v,t,s)=>`<option value="${v}" ${String(s??'')===String(v)?'selected':''}>${t}</option>`;
 const buscador=()=>`<input type="search" id="cq" placeholder="Nombre, NIT o vendedor" value="${esc(UI.cq||'')}">`;
 document.addEventListener('click',e=>{
+  if(e.target.closest('input[data-rt]'))return;
   const t=e.target.closest('[data-hist],[data-cli],[data-csin],[data-csv],[data-cs],[data-cp],[data-clim]');if(!t)return;
   if(t.hasAttribute('data-hist'))$('#hfile').click();
   else if(t.hasAttribute('data-csin')){if(UI.tab==='ccontacto')UI.csin=!UI.csin;else{ir('ccontacto');UI.csin=true}UI.cp=0;render()}
@@ -891,10 +893,12 @@ function vPlan(){
   if(!HS)return sinHist();
   if(!VIS&&!visErr&&typeof clave!=='undefined'&&clave)cargarVisitas();
   const n=UI.pn||8,pls=planVisitas(n).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as));
+  if(UI.zona&&CONT)pls.forEach(p=>p.lista.sort((a,b)=>{const x=ctc(a.c)||{},y=ctc(b.c)||{};return (x.ciu||'zzz').localeCompare(y.ciu||'zzz')||(x.dir||'zzz').localeCompare(y.dir||'zzz')}));
+  window.PLN=pls;
   return `<div class="hero">${kpi('Asesores con plan',pls.filter(p=>p.lista.length).length,'de '+pls.length)}${kpi('Clientes por visitar',sum(pls,p=>p.lista.length),'priorizados hoy')}${kpi('Con deuda por cobrar',sum(pls,p=>p.lista.filter(x=>x.d).length),short(sum(pls,p=>sum(p.lista.filter(x=>x.d),x=>x.d.neto)))+' en total')}</div>
   <div class="card"><h3>Plan de visitas por asesor <small>(clientes que más conviene visitar hoy)</small></h3><p>Se arma con el comportamiento de compra, la cartera y las visitas registradas. Se descartan los visitados en los últimos 7 días.</p>
-  <p>Clientes por asesor: <select id="pn">${[5,8,12,20].map(v=>`<option value="${v}" ${v===n?'selected':''}>${v}</option>`).join('')}</select> <button id="pcsv">⬇ Exportar plan</button>${VIS?'':' <small>(Cargando las visitas registradas…)</small>'}</p></div>
-  ${pls.map(p=>`<div class="card area" style="--c:${colorArea(p.l.p)}"><h3>${esc(p.l.n)} <span>${esc(p.l.p)} · lleva ${pct(p.l.av)}</span></h3>${p.lista.length?`<div class="sc"><table><tr><th>#</th><th>Cliente</th><th>Por qué visitarlo</th><th>Compra al mes</th><th>Última visita</th></tr>${p.lista.map((x,i)=>`<tr data-cli="${esc(x.c.k)}"><td>${i+1}</td><td><a href="#" data-cli="${esc(x.c.k)}">${esc(x.c.t.replace(/^\d+\s*/,''))}</a>${CONT&&ctc(x.c)?'<br><small>'+contactoCel(x.c)+'</small>':(x.d&&x.d.tel?'<br><small>Tel. '+esc(x.d.tel)+'</small>':'')}</td><td>${x.motivos.map(m=>`<div>${esc(m)}</div>`).join('')}</td><td>${short(x.c.prom)}</td><td>${x.dv===null?'<span class="b y">Sin visita registrada</span>':fecha(M.corte-x.dv)+' · hace '+x.dv+' d'}</td></tr>`).join('')}</table></div><p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoPlan(p))}">💬 Enviar este plan por WhatsApp</a></p>`:'<p>No hay clientes que requieran visita prioritaria.</p>'}</div>`).join('')||'<div class="card">Sin asesores con meta.</div>'}`;
+  <p>Clientes por asesor: <select id="pn">${[5,8,12,20].map(v=>`<option value="${v}" ${v===n?'selected':''}>${v}</option>`).join('')}</select> <button id="pcsv">⬇ Exportar plan</button> <button id="pzona">${UI.zona?'Orden por prioridad':'🧭 Ordenar por zona (rutero)'}</button>${VIS?'':' <small>(Cargando las visitas registradas…)</small>'}</p></div>
+  ${pls.map(p=>`<div class="card area" style="--c:${colorArea(p.l.p)}"><h3>${esc(p.l.n)} <span>${esc(p.l.p)} · lleva ${pct(p.l.av)}</span></h3>${p.lista.length?`<div class="sc"><table><tr>${CONT?'<th title="Marque las paradas de la ruta">Ruta</th>':''}<th>#</th><th>Cliente</th>${CONT?'<th>Ciudad</th><th>Teléfono</th><th>Dirección</th>':''}<th>Por qué visitarlo</th><th>Compra al mes</th><th>Última visita</th></tr>${p.lista.map((x,i)=>`<tr data-cli="${esc(x.c.k)}">${CONT?(y=>'<td>'+(paradaMapa(x.c)?`<input type="checkbox" data-rt="${pls.indexOf(p)}" value="${i}" checked>`:'<small title="Sin dirección">—</small>')+'</td>')():''}<td>${i+1}</td><td><a href="#" data-cli="${esc(x.c.k)}">${esc(x.c.t.replace(/^\d+\s*/,''))}</a>${CONT?'':(x.d&&x.d.tel?'<br><small>Tel. '+esc(x.d.tel)+'</small>':'')}</td>${CONT?(x=>'<td>'+(x&&x.ciu?esc(x.ciu):'—')+'</td><td>'+(x?telsHtml(x):'—')+'</td><td>'+(x&&x.dir&&x.dir!=='0'?esc(x.dir):'—')+'</td>')(ctc(x.c)):''}<td>${x.motivos.map(m=>`<div>${esc(m)}</div>`).join('')}</td><td>${short(x.c.prom)}</td><td>${x.dv===null?'<span class="b y">Sin visita registrada</span>':fecha(M.corte-x.dv)+' · hace '+x.dv+' d'}</td></tr>`).join('')}</table></div><p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoPlan(p))}">💬 Enviar este plan por WhatsApp</a>${CONT?` <button data-ruta="${pls.indexOf(p)}">🗺 Ver ruta en el mapa</button> <button data-rxl="${pls.indexOf(p)}">⬇ Excel del rutero</button>`:''}</p><div id="rta${pls.indexOf(p)}"></div>`:'<p>No hay clientes que requieran visita prioritaria.</p>'}</div>`).join('')||'<div class="card">Sin asesores con meta.</div>'}`;
 }
 function vCalidad(){
   const C=[],add=(est,t,v,q)=>C.push({est,t,v,q});
@@ -1373,6 +1377,21 @@ function cobContactos(lista){
   return `<p><small>📇 ${con.toLocaleString('es-CO')} de ${t.toLocaleString('es-CO')} clientes de esta lista tienen teléfono en el archivo de contactos.</small></p>`;
 }
 
+const paradaMapa=c=>{const x=ctc(c);if(!x)return '';const d=(x.dir&&x.dir!=='0'?x.dir:'').replace(/\s+/g,' ').trim();return d?d+', '+(x.ciu||'')+', Colombia':''};
+const mapaUrl=q=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
+function paradasMarcadas(i){const p=(window.PLN||[])[i];if(!p)return [];return [...document.querySelectorAll('input[data-rt="'+i+'"]:checked')].map(b=>p.lista[+b.value]).filter(Boolean)}
+document.addEventListener('click',e=>{
+  if(e.target.id==='pzona'){UI.zona=!UI.zona;render();return}
+  const r=e.target.closest('[data-ruta]');
+  if(r){const i=+r.dataset.ruta,st=paradasMarcadas(i).map(x=>({n:x.c.t.replace(/^\d+\s*/,''),q:paradaMapa(x.c)})).filter(x=>x.q),box=document.getElementById('rta'+i);
+    if(!st.length){box.innerHTML='<p class="lee">Marque al menos una parada con dirección.</p>';return}
+    const tr=[];for(let a=0;a<st.length;a+=10)tr.push(st.slice(a,a+10));
+    box.innerHTML='<p class="lee">Ruta en Google Maps, en el orden de la tabla ('+st.length+' paradas; Google admite 10 por ruta). Se abre desde su ubicación actual:</p>'+tr.map((g,k)=>{const dest=g[g.length-1].q,way=g.slice(0,-1).map(x=>x.q).join('|');
+      return '<p><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(dest)+(way?'&waypoints='+encodeURIComponent(way):'')+'">🗺 Ruta '+(tr.length>1?(k+1)+' (paradas '+(k*10+1)+'–'+(k*10+g.length)+')':'')+'</a></p>'}).join('')+'<ol class="lee">'+st.map(x=>'<li>'+esc(x.n)+' — <a target="_blank" rel="noopener" href="'+mapaUrl(x.q)+'">ver en mapa</a></li>').join('')+'</ol>';return}
+  const xl=e.target.closest('[data-rxl]');
+  if(xl){const i=+xl.dataset.rxl,p=(window.PLN||[])[i];if(!p)return;const sel=paradasMarcadas(i);
+    xlsx('rutero-'+p.l.n.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g,'-')+'.xlsx',[['Orden','Cliente','Teléfono','Dirección','Ciudad','Por qué visitarlo','Compra al mes','Última visita','Ver en mapa'],...sel.map((x,k)=>{const c=ctc(x.c)||{},q=paradaMapa(x.c);return [k+1,x.c.t.replace(/^\d+\s*/,''),telsTxt(c),c.dir||'',c.ciu||'',x.motivos.join(' · ').replace(/[🟠🔴📉⏰🧾]/gu,'').replace(/\s+/g,' ').trim(),Math.round(x.c.prom||0),x.dv===null?'Sin visita registrada':fecha(M.corte-x.dv),q?mapaUrl(q):'']})],'Rutero')}
+});
 function xlsx(name,rows,hoja){
   const ws=XLSX.utils.aoa_to_sheet(rows);
   ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(42,Math.max(String(h).length+2,...rows.slice(1,300).map(r=>String(r[i]??'').length+1)))}));
@@ -1390,13 +1409,13 @@ function contactosEnListas(){
   if(!CONT)return;
   document.querySelectorAll('#view td > a[data-cli], #view .mov > a[data-cli]').forEach(a=>{
     const p=a.parentElement;if(p.querySelector('.ctl,a[href^="https://wa.me"],a[href^="tel:"]'))return;
-    const t=a.closest('table');if(t&&/Contacto/.test(t.rows[0]?t.rows[0].innerText:''))return;
+    const t=a.closest('table');if(t&&/Contacto|Teléfono/.test(t.rows[0]?t.rows[0].innerText:''))return;
     const x=ctc({k:a.dataset.cli});if(!x)return;
     const d=document.createElement('div');d.className='ctl';d.innerHTML='<small>'+telsHtml(x)+(x.dir&&x.dir!=='0'||x.ciu?'<br>📍 '+esc([x.dir&&x.dir!=='0'?x.dir:'',x.ciu].filter(Boolean).join(' · ')):'')+'</small>';
     a.after(d);
   });
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-xl]');if(!b)return;const l=tablaClientes();if(!l.length)return;xlsx('clientes-'+(UI.ce||'todos').toLowerCase().replace(/\s+/g,'-')+'.xlsx',datosClientes(l),UI.ce||'Clientes')});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-xl]');if(!b)return;const l=tablaClientes();if(!l.length)return;xlsx(''+(UI.tab==='ccontacto'?'rutero-clientes-':'clientes-')+(UI.ce||'todos').toLowerCase().replace(/\s+/g,'-')+'.xlsx',datosClientes(l),UI.ce||'Clientes')});
 const volver=c=>`<p><button data-cli="">‹ Volver a la lista</button> <span class="b" style="background:${CCOL[c.est]}22">${c.est}</span></p>${graficasCliente(c)}${fichaCliente(c)}`;
 function carteraDe(c){
   if(!CAR)return `<div class="card warn">🧾 <b>Cartera:</b> todavía no se ha cargado el archivo de cartera, por eso no se puede cruzar este cliente.</div>`;
@@ -1424,7 +1443,7 @@ function vContacto(){
   const top=a.slice(0,10),mx=Math.max(...top.map(c=>c.prom),1),g=gestion(),hechos=base.filter(c=>g[c.k]?.e&&g[c.k].e!=='Pendiente').length;
   return `<div class="hero">${kpi('Por recuperar',base.length.toLocaleString('es-CO')+' clientes',short(sum(base,c=>c.prom))+' de compra mensual','r')}${kpi('Ya gestionados',hechos.toLocaleString('es-CO'),pct(hechos/(base.length||1))+' de la lista (en este computador)')}${kpi('Los 10 primeros valen',short(sum(top,c=>c.prom)),'al mes: empiece por ellos','y')}</div>
   ${panelAsesor()}<div class="card"><h3>Prioridad de llamada <small>(toque uno para abrirlo)</small></h3>${chips(REC,'Todos')}${top.map(c=>`<div class="row hb clic" data-cli="${esc(c.k)}" data-tip="${esc(c.t)}|${c.est}|${money(c.prom)} al mes|${c.rec} días sin comprar|${esc(c.v)}"><span>${esc(nit(c.t,30))}</span><div class="bar"><i style="width:${c.prom/mx*100}%;background:${CCOL[c.est]}"></i></div><em>${short(c.prom)}</em></div>`).join('')}</div>
-  <div class="card"><h3>Lista de gestión</h3>${cobContactos(base)}<div class="filters">${buscador()}<button data-csin>${UI.csin?'Ver todos':'Solo sin vendedor activo'}</button><button data-clim>Limpiar</button><button data-csv>Exportar lista</button></div><div id="ctab">${filasClientes()}</div></div>
+  <div class="card"><h3>Lista de gestión</h3>${cobContactos(base)}<div class="filters">${buscador()}<button data-csin>${UI.csin?'Ver todos':'Solo sin vendedor activo'}</button><button data-clim>Limpiar</button><button data-csv>Exportar lista</button><button data-xl>⬇ Descargar en Excel (para rutero)</button></div><div id="ctab">${filasClientes()}</div></div>
   <div class="card"><h3>Compraron este mes y llevan más de 3 días hábiles sin volver</h3>${cl.length?`<div class="sc"><table><tr><th>Cliente</th><th>Compró en el mes</th><th>Última compra</th><th>Lo atendió</th></tr>${cl.map(c=>`<tr><td>${esc(c.k)}</td><td>${money(c.n)}</td><td>${dlabel(c.u)}</td><td>${esc(c.v)}</td></tr>`).join('')}</table></div>`:'<p>No hay clientes en esta condición.</p>'}</div>`;
 }
 
@@ -2451,7 +2470,7 @@ function vKrev(){
 }
 document.addEventListener('input',e=>{if(e.target.id==='kq'){UI.kq=e.target.value;UI.kp=0;$('#ktabla').innerHTML=tablaK()}});
 document.addEventListener('click',e=>{
-  if(e.target.id==='pcsv'){const pls=planVisitas(UI.pn||8).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as));csv('plan_de_visitas.csv',[['Asesor','Área','#','Cliente','NIT','Por qué visitarlo','Compra al mes','Última visita','Deuda'],...pls.flatMap(p=>p.lista.map((x,i)=>[p.l.n,p.l.p,i+1,x.c.t,x.c.k,x.motivos.join(' | '),Math.round(x.c.prom),x.dv===null?'Sin visita':fecha(M.corte-x.dv),x.d?Math.round(x.d.neto):0]))]);return}
+  if(e.target.id==='pcsv'){const pls=planVisitas(UI.pn||8).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as));csv('plan_de_visitas.csv',[['Asesor','Área','#','Cliente','NIT','Por qué visitarlo','Compra al mes','Última visita','Deuda','Teléfono','Dirección','Ciudad'],...pls.flatMap(p=>p.lista.map((x,i)=>[p.l.n,p.l.p,i+1,x.c.t,x.c.k,x.motivos.join(' | '),Math.round(x.c.prom),x.dv===null?'Sin visita':fecha(M.corte-x.dv),x.d?Math.round(x.d.neto):0,telsTxt(ctc(x.c)||{}),(ctc(x.c)||{}).dir||'',(ctc(x.c)||{}).ciu||'']))]);return}
   const p=e.target.closest('[data-kp]');if(p){UI.kp=(UI.kp||0)+ +p.dataset.kp;$('#ktabla').innerHTML=tablaK();return}
   if(e.target.id==='kcsv'){const f=['ka','kv','ke','ks','kn','kc'].filter(hay),cl=buscarK(cclientes(cdocs())).filter(c=>c.neto>0||UI.kc),slug=f.map(k=>String(UI[k]).replace(/[^A-Za-z0-9]+/g,'-').slice(0,18)).join('_');
     csv('cartera'+(slug?'_'+slug:'')+'.csv',[['Cliente','NIT o cédula','Teléfono','Ciudad','Vendedor','Debe neto','Facturas','Días más antiguo','Última compra','¿Sigue comprando? (60 días)','Filtros aplicados'],...cl.map(c=>[c.t,c.k,c.tel,c.ciu,c.vend,Math.round(c.neto),c.nf,c.dias,c.ult?fecha(c.ult):'',c.compra?'Sí':'No',f.map(k=>FNOM[k]+': '+fTexto(k)).join(' | ')||'Ninguno'])])}
@@ -2481,7 +2500,7 @@ function vVform(){
   if(!TU.ini){TU.ini=true;tuCargar()}
   const hoy=hoyBog(),mias=VIS.registros.map(vfila).filter(x=>x.fh.startsWith(hoy)&&(!TU.nom||snm(x.asesor)===snm(TU.nom))),todasHoy=VIS.registros.map(vfila).filter(x=>x.fh.startsWith(hoy));
   const ir=`visita.html#v=${VIS.clave}`;
-  return `<div id="tupanel">${tuHtml()}</div>
+  return `<div id="tupanel">${tuHtml()||(esGestor()?'<div class="card"><h3>⏱ Turnos de los asesores externos</h3><p>El botón <b>Iniciar turno / Break / Almuerzo / Fin de turno</b> lo ve cada asesor externo al entrar con su enlace. Usted, desde coordinación, ve quién está en turno y dónde en <b>🧭 Turnos en vivo</b>.</p></div>':'')}</div>
   <a class="cta" href="${esc(u)}" target="_blank" rel="noopener" data-vnom><span>📍</span>Registrar una visita</a>
   <div class="gx"><div class="m"><b>${mias.length}</b><small>Mis visitas hoy</small></div><div class="m"><b>${todasHoy.length}</b><small>Visitas del equipo hoy</small></div></div>
   <details class="cmp"><summary>🔗 Enlace para los asesores externos</summary><p>Solo sirve para <b>registrar visitas y marcar turno</b>: no muestra ventas, comisiones ni cartera. Pídales guardarlo en la pantalla de inicio del celular.</p>

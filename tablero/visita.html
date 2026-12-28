@@ -10,14 +10,22 @@ button{font:inherit;font-weight:700;border-radius:12px;border:0;padding:14px;wid
 .op{display:flex;gap:10px;align-items:center;font-weight:400;margin:0 0 6px;padding:11px 12px;border:1px solid #c3cbc8;border-radius:10px}.op input{width:22px;height:22px;flex:none;margin:0;accent-color:#0f6b52}.op:has(input:checked){background:#e3f3ea;border-color:#0f6b52}
 select{width:100%;font:inherit;padding:12px;border:1px solid #c3cbc8;border-radius:10px;background:#fff}
 #gps{border-left:6px solid #eda100}#gps.ok{border-left-color:#008300}#gps.mal{border-left-color:#d03b3b}#gps b{display:block}#gps small{color:#5d6b66}
-#turno{border-left:6px solid #9aa5a1}#turno.en{border-left-color:#008300}#turno.pausa{border-left-color:#eda100}#turno b{display:block;font-size:17px}#turno small{color:#5d6b66;display:block;margin-top:2px}.tb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.tb button{margin-top:0}.tb .una{grid-column:1/-1}button.sec{background:#e8a317;color:#17241f}button.fin{background:#b02a2a}#aviso{font-size:13px;color:#5d6b66;margin-top:8px}
+#turno{border:0;border-radius:24px;padding:20px 18px 16px;color:#fff;background:linear-gradient(145deg,#5b6b66,#3d4a46);box-shadow:0 10px 26px rgba(20,40,34,.22);transition:background .4s}
+#turno.en{background:linear-gradient(145deg,#12a06f,#0a5d44)}#turno.pausa{background:linear-gradient(145deg,#f0a41c,#c2670a)}
+#turno .tn{font-size:14px;opacity:.9;font-weight:600}#turno .te{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800;margin:6px 0 0}
+#turno .pt{width:14px;height:14px;border-radius:50%;background:#fff;opacity:.75;flex:none}#turno.en .pt{background:#b9ffd9;animation:pl 1.6s infinite}@keyframes pl{50%{opacity:.3}}
+#turno .cr{font-size:46px;font-weight:800;letter-spacing:1px;font-variant-numeric:tabular-nums;line-height:1.1;margin:2px 0 0}
+#turno small{color:#fff;opacity:.9;display:block;margin:2px 0 12px;font-size:13px}
+.tb{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tb button{margin-top:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:76px;border-radius:18px;background:rgba(255,255,255,.2);color:#fff;font-size:15px}.tb button span{font-size:28px;line-height:1}.tb button:active{transform:scale(.96);background:rgba(255,255,255,.35)}
+.tb .una{grid-column:1/-1}.tb button.go{background:#fff;color:#0a5d44;min-height:84px;font-size:18px}#turno.pausa .tb button.go{color:#a85a05}.tb button.fin{background:rgba(0,0,0,.25)}button.sec{background:rgba(255,255,255,.2)}
+#aviso{font-size:12px;color:#fff;opacity:.85;margin:12px 2px 0}
 #msg{font-weight:600}.ok{color:#0a6b0a}.mal{color:#b02a2a}.nota{font-size:13px;color:#5d6b66}
 </style></head>
 <body>
-<header><div class="marca"><img src="logo.jpg" alt="Distribuciones Johnson, desde 1993"><span class="ver">Versión 35<small>17 dic 2026</small></span></div><h1>Registrar visita</h1></header>
+<header><div class="marca"><img src="logo.jpg" alt="Distribuciones Johnson, desde 1993"><span class="ver">Versión 36<small>28 dic 2026</small></span></div><h1>Registrar visita</h1></header>
 <main>
+<div class="card" id="turno" hidden><div class="tn">Mi turno · <span id="tnom"></span></div><div class="te"><i class="pt"></i><span id="tt">Turno</span></div><div class="cr" id="tcr">00:00:00</div><small id="td"></small><div class="tb" id="tbot"></div><p id="aviso"></p></div>
 <div class="card" id="gps"><b id="gpst">Buscando su ubicación…</b><small id="gpsd">Se toma sola. La primera vez, toque “Permitir” cuando el celular pregunte.</small></div>
-<div class="card" id="turno" hidden><b id="tt">Turno</b><small id="td"></small><div class="tb" id="tbot"></div><p id="aviso"></p></div>
 <form class="card" id="f" autocomplete="off">
 <label for="asesor">Su nombre (asesor) <i>*</i></label><input id="asesor" required maxlength="80" autocomplete="name">
 <label for="cliente">Nombre del cliente visitado <i>*</i></label><input id="cliente" required maxlength="120">
@@ -107,13 +115,16 @@ const nomT=()=>$('#asesor').value.trim();
 const eventosT=()=>leer('colaTurno',[]);
 async function llamarT(d){return mandar2({...d,v:clave,asesor:nomT()})}
 async function mandar2(d){const r=await fetch(SERV,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)});if(!r.ok)throw new Error('red');return r.json()}
+const crT=()=>{const el=document.getElementById('tcr');if(!el)return;if(!T.desde||T.est==='Fuera de turno'){el.textContent='00:00:00';return}const t=new Date(T.desde.replace(' ','T')+'-05:00').getTime(),q=Math.max(0,Math.floor((Date.now()-t)/1000));el.textContent=[Math.floor(q/3600),Math.floor(q/60)%60,q%60].map(n=>String(n).padStart(2,'0')).join(':')};setInterval(crT,1000);
 function pintarT(){
   const c=$('#turno');c.hidden=!T.hab;if(!T.hab)return;
   const e=T.est;c.className='card '+(e==='En turno'?'en':e==='Fuera de turno'?'':'pausa');
-  $('#tt').textContent=e==='En turno'?'🟢 En turno · compartiendo ubicación':e==='Break'?'⏸ En break · ubicación en pausa':e==='Almuerzo'?'🍽 En almuerzo · ubicación en pausa':'Fuera de turno';
-  $('#td').textContent=e==='Fuera de turno'?'Marque “Iniciar turno” al comenzar sus labores.':(T.desde?'Turno desde '+T.desde.slice(11,16):'')+(e==='En turno'&&T.ult?' · última señal '+new Date(T.ult).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}):'');
-  const b=(ev,t,cls)=>`<button type="button" data-ev="${ev}" class="${cls||''}">${t}</button>`;
-  $('#tbot').innerHTML=e==='Fuera de turno'?b('inicio','▶ Iniciar turno','una'):e==='En turno'?b('break','⏸ Break','sec')+b('almuerzo','🍽 Almuerzo','sec')+b('fin','⏹ Fin de turno','fin una'):b('reanudar','▶ Volver a labores','una')+b('fin','⏹ Fin de turno','fin una');
+  $('#tnom').textContent=nomT();
+  $('#tt').textContent=e==='En turno'?'En turno':e==='Break'?'En break':e==='Almuerzo'?'En almuerzo':'Fuera de turno';
+  $('#td').textContent=e==='Fuera de turno'?'Marque “Iniciar turno” al comenzar sus labores.':(T.desde?'Turno desde las '+T.desde.slice(11,16):'')+(e==='En turno'&&T.ult?' · última señal '+new Date(T.ult).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}):'')+(e==='En turno'?' · 📍 compartiendo ubicación':' · 📍 ubicación en pausa');
+  const b=(ev,i,t,cls)=>`<button type="button" data-ev="${ev}" class="${cls||''}"><span>${i}</span>${t}</button>`;
+  $('#tbot').innerHTML=e==='Fuera de turno'?b('inicio','▶️','Iniciar turno','una go'):e==='En turno'?b('break','☕','Break','sec')+b('almuerzo','🍽️','Almuerzo','sec')+b('fin','⏹️','Fin de turno','fin una'):b('reanudar','▶️','Volver a labores','una go')+b('fin','⏹️','Fin de turno','fin una');
+  crT();
   $('#aviso').textContent=e==='En turno'?'Mantenga esta página abierta con la pantalla encendida: si el celular la bloquea o cambia de aplicación, la ubicación puede dejar de enviarse hasta que vuelva.':'La ubicación no se toma ni se envía en este estado.';
 }
 async function cargarT(){
