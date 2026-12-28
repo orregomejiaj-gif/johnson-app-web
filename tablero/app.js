@@ -337,7 +337,7 @@ function render(keep){
   $('#view').innerHTML={informe:vInforme,cresumen:vCartera,top:vTop,anios:vAnios,cbuscar:vBuscar,bprod:vBProd,enlaces:vEnlaces,ccontacto:vContacto,cventas:vVentas,dia:vDia,precios:vPrecios,alertas:vAlertas,diario:vDiario,ayer:vAyer,semanal:vSemanal,semanas:vSemanas,comp:vComp,prod:vProd,calidad:vCalidad,carta:vCarta,plan:vPlan,promesas:vPromesas,cierres:vCierres,accesos:vAccesos,vform:vVform,vlista:vVlista,turnos:vTurnos,kresumen:vKres,kclientes:vKcli,kvendedor:vKven,krevisar:vKrev,cequipo:vEquipo,cescala:vEscala,filtro:vFiltro,vamos:vVamos,deber:vDeber,proy:vProy,brechas:vBrechas,asesores:vAsesores,consultas:vConsultas,metas:vMetas}[hayMeta()&&seccion(UI.tab)==='meta'&&!['consultas','metas'].includes(UI.tab)?'filtro':UI.tab]();
   if(seccion(UI.tab)==='comisiones')$('#view').insertAdjacentHTML('afterbegin','<div class="card warn" id="avcom"><p>⚠️ <b>Estos valores son aproximados.</b> Podrían tener cambios en el proceso de liquidación según las políticas establecidas.</p></div>');
   marcarSeleccion();
-  colapsables();
+  contactosEnListas();colapsables();
   graficasAnchas();
   if(UI.tab==='turnos')pintarMapaTurnos();
 }
@@ -812,7 +812,7 @@ document.addEventListener('click',e=>{
   else if(t.hasAttribute('data-cp')){UI.cp=+t.dataset.cp;$('#ctab').innerHTML=filasClientes()}
   else if(t.hasAttribute('data-clim')){UI.cq=UI.ce=UI.fm=UI.cf=UI.ft=UI.fp=UI.fv=UI.ar=UI.as='';UI.cmm='si';UI.csin=false;UI.cp=0;render(true)}
   else if(t.hasAttribute('data-cli')){e.preventDefault();const k=t.dataset.cli;if(UI.tab!=='cbuscar'&&UI.tab!=='ccontacto')ir('cbuscar');UI.cli=k;render(true);scrollTo(0,0)}
-  else{const g=gestion(),ms=[...Array(nmes()).keys()];csv('clientes.csv',[['Cliente','Estado','Total año','Compras','Meses con compra','Ticket promedio',...ms.map(i=>'Valor '+MES[i]),...ms.map(i=>'Compras '+MES[i]),'Última compra','Días sin comprar','Compra cada (días)','Lo atendió','Área actual','Teléfono','Dirección','Ciudad','Gestión','Nota'],...tablaClientes().map(c=>{const x=ctc(c)||{};return [c.t,c.est,Math.round(c.total),c.nc,c.activos,Math.round(c.ticket),...c.mm.map(x=>Math.round(x.n)),...c.mm.map(x=>x.c),dlabel(c.ult),c.rec,c.ciclo?Math.round(c.ciclo):'',c.v,c.area,telsTxt(x),x.dir||'',x.ciu||'',g[c.k]?.e||'Pendiente',g[c.k]?.n||'']})])}
+  else{const l=tablaClientes();if(l.length)xlsx('clientes-'+(UI.ce||'lista').toLowerCase().replace(/\s+/g,'-')+'.xlsx',datosClientes(l),UI.ce||'Clientes')}
 });
 document.addEventListener('change',e=>{const k=e.target.dataset.cf;if(k){UI[k]=e.target.value;UI.cp=0;render(true)}});
 const guardaG=(k,f,v)=>{const g=gestion();g[k]={...g[k],[f]:v};store.set('gestion',g)};
@@ -1298,7 +1298,7 @@ function vCartera(){
   const todos=cartera(['ce']),a=cartera(),sinMes=cartera(['fm']),sv=riesgo(todos).concat(todos.filter(c=>c.est==='Perdido')).filter(c=>c.sinVend);
   const porEst=CEST.map(([e])=>({n:e,v:sum(todos.filter(c=>c.est===e),c=>c.prom),c:CCOL[e],f:'ce:'+e}));
   const top=[...a].sort((x,y)=>y.total-x.total).slice(0,12),mx=Math.max(...top.map(c=>c.total),1);
-  return `${fuente()}${explicaEstados()}${tarjetas2(todos)}${panelAsesor()}
+  return `${fuente()}${explicaEstados()}${tarjetas2(todos)}<p class="lee" style="margin:8px 0"><button data-xl>⬇ Descargar en Excel</button> la base con el filtro actual: <b>${esc(descFiltro())}</b> · ${tablaClientes().length.toLocaleString('es-CO')} clientes${CONT?' · incluye teléfono, dirección y ciudad':''}</p>${panelAsesor()}
   <div class="card lect" style="--c:${CCOL[UI.ce]||'#0f6b52'}"><h3>Lectura · ${UI.ce||'todos los clientes'}</h3>${lecturaCartera(a,todos)}</div>
   ${listaFiltrada(a)}
   <div class="grid2"><div class="card"><h3>Compra mensual por estado</h3>${dona(porEst,'al mes','Estado')}</div>
@@ -1351,9 +1351,9 @@ const waTel=t=>'https://wa.me/57'+t;
 const telFmt=t=>t.length===10?t.replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'):t;
 function telsHtml(x){
   if(!x||!x.tels.length)return '<span style="color:#8a8f98">sin teléfono</span>';
-  return x.tels.map(t=>esMovil(t)?`<a target="_blank" rel="noopener" href="${waTel(t)}" title="Abrir WhatsApp">💬 ${telFmt(t)}</a>`:`<a href="tel:${t}">📞 ${telFmt(t)}</a>`).join(' · ');
+  return x.tels.map(t=>esMovil(t)?`<a target="_blank" rel="noopener" href="${waTel(t)}" title="Abrir WhatsApp" onclick="event.stopPropagation()">💬 ${telFmt(t)}</a>`:`<a href="tel:${t}" onclick="event.stopPropagation()">📞 ${telFmt(t)}</a>`).join(' · ');
 }
-const telsTxt=x=>x?x.tels.join(' / '):'';
+const telsTxt=x=>x&&x.tels?x.tels.join(' / '):'';
 function fichaContacto(c){
   if(!CONT)return CONTERR?`<div class="card warn">📇 <b>Contacto:</b> ${esc(CONTERR)}</div>`:'';
   const x=ctc(c);
@@ -1366,7 +1366,32 @@ function cobContactos(lista){
   const t=lista.length,con=lista.filter(c=>{const x=ctc(c);return x&&x.tels.length}).length;
   return `<p><small>📇 ${con.toLocaleString('es-CO')} de ${t.toLocaleString('es-CO')} clientes de esta lista tienen teléfono en el archivo de contactos.</small></p>`;
 }
-const volver=c=>`<p><button data-cli="">‹ Volver a la lista</button> <span class="b" style="background:${CCOL[c.est]}22">${c.est}</span></p>${graficasCliente(c)}${fichaContacto(c)}${fichaCliente(c)}`;
+
+function xlsx(name,rows,hoja){
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(42,Math.max(String(h).length+2,...rows.slice(1,300).map(r=>String(r[i]??'').length+1)))}));
+  ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:rows[0].length-1}})};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,String(hoja||'Datos').replace(/[\\\/\?\*\[\]:]/g,'').slice(0,31));
+  XLSX.writeFile(wb,name);
+}
+function datosClientes(lista){
+  const g=gestion(),ms=[...Array(nmes()).keys()];
+  return [['Cliente','Identificación','Estado','Teléfono','Dirección','Ciudad','Clasificación (contactos)','Asesor asignado (contactos)','Lo atendió (última compra)','Área actual','Compra mensual prom.','Total año','Compras','Meses con compra','Ticket promedio','Última compra','Días sin comprar','Compra cada (días)',...ms.map(i=>'Valor '+MES[i]),...ms.map(i=>'Compras '+MES[i]),'Gestión','Nota'],
+   ...lista.map(c=>{const x=ctc(c)||{};return [String(c.t).replace(/^\d+\s*/,''),String(c.k),c.est,telsTxt(x),x.dir&&x.dir!=='0'?x.dir:'',x.ciu||'',x.c1||'',x.c2||'',c.v,c.area,Math.round(c.prom),Math.round(c.total),c.nc,c.activos,Math.round(c.ticket),fecha(c.ult),c.rec,c.ciclo?Math.round(c.ciclo):'',...c.mm.map(m=>Math.round(m.n)),...c.mm.map(m=>m.c),g[c.k]?.e||'Pendiente',g[c.k]?.n||'']})];
+}
+const descFiltro=()=>[UI.ce&&'estado «'+UI.ce+'»',UI.fv&&'atendía «'+UI.fv+'»',UI.ar&&'área «'+UI.ar+'»',UI.cq&&'búsqueda «'+UI.cq+'»'].filter(Boolean).join(', ')||'todos los clientes';
+function contactosEnListas(){
+  if(!CONT)return;
+  document.querySelectorAll('#view td > a[data-cli], #view .mov > a[data-cli]').forEach(a=>{
+    const p=a.parentElement;if(p.querySelector('.ctl,a[href^="https://wa.me"],a[href^="tel:"]'))return;
+    const t=a.closest('table');if(t&&/Contacto/.test(t.rows[0]?t.rows[0].innerText:''))return;
+    const x=ctc({k:a.dataset.cli});if(!x)return;
+    const d=document.createElement('div');d.className='ctl';d.innerHTML='<small>'+telsHtml(x)+(x.dir&&x.dir!=='0'||x.ciu?'<br>📍 '+esc([x.dir&&x.dir!=='0'?x.dir:'',x.ciu].filter(Boolean).join(' · ')):'')+'</small>';
+    a.after(d);
+  });
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-xl]');if(!b)return;const l=tablaClientes();if(!l.length)return;xlsx('clientes-'+(UI.ce||'todos').toLowerCase().replace(/\s+/g,'-')+'.xlsx',datosClientes(l),UI.ce||'Clientes')});
+const volver=c=>`<p><button data-cli="">‹ Volver a la lista</button> <span class="b" style="background:${CCOL[c.est]}22">${c.est}</span></p>${fichaContacto(c)}${graficasCliente(c)}${fichaCliente(c)}`;
 function carteraDe(c){
   if(!CAR)return `<div class="card warn">🧾 <b>Cartera:</b> todavía no se ha cargado el archivo de cartera, por eso no se puede cruzar este cliente.</div>`;
   const docs=cdocs(['ka','kv','ke','ks','kc','kn']).filter(d=>d.k===c.k),cl=cclientes(docs)[0];
