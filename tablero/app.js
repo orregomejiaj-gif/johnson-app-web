@@ -610,6 +610,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='gas'){UI.as=t.value;UI.extra=0;if(t.value)UI.ar=M.lineas.find(l=>l.key===t.value).p;UI.sel=null;render()}
   else if(t.id==='fe'){UI.estado=t.value;render()}
   else if(t.id==='pn'){UI.pn=+t.value;render(true)}
+  else if(t.id==='rmes'){UI.rm=+t.value;UI.rd={};render(true)}
 });
 
 /* ---------- vínculo con el archivo ---------- */
@@ -889,16 +890,63 @@ function textoPlan(pl){
   const dia=M.rest?Math.max(pl.l.meta-pl.l.venta,0)/M.rest:0;
   return `*Plan de visitas · ${pl.l.n}* (${dlabel(M.corte)})\nLleva ${pct(pl.l.av)} de su meta. Para cerrar al 100% necesita vender ${money(dia)} por día.\n\n`+pl.lista.map((x,i)=>`${i+1}. ${x.c.t.replace(/^\d+\s*/,'')}\n   ${x.motivos.join(' · ').replace(/[🟠🔴📉⏰🧾]/gu,'').replace(/\s+/g,' ').trim()}`).join('\n')+'\n\n¡A vender! 💪';
 }
+/* ===== plan de visitas v65: externos = rutero mensual por lotes diarios; los demás = plan de contactabilidad (llamadas y WhatsApp); coordinación = rutas propias ===== */
+const RUTA_EXT=['CARLOS RAFAEL CASALLAS AMADO','SANDRA MILENA GOMEZ MONTOYA'];
+const FESTIVOS_RUTA=['2026-12-08','2026-12-25','2027-01-01','2027-01-11','2027-03-22','2027-03-25','2027-03-26','2027-05-01','2027-05-17','2027-06-07','2027-06-14','2027-07-05','2027-07-20','2027-08-07','2027-08-16'];
+const tokN=x=>snm(x).split(' ').filter(w=>w.length>2);
+const mismoAsesor=(a,b)=>{const A=tokN(a),B=tokN(b);if(!A.length||!B.length)return false;const [p,q]=A.length<=B.length?[A,B]:[B,A];return p.length>=2&&p.every(w=>q.includes(w))};
+const esExtRuta=n=>RUTA_EXT.some(e=>mismoAsesor(e,n));
+function diasRuta(off){
+  const h=hoyBog();let y=+h.slice(0,4),m=+h.slice(5,7)-1+off;y+=Math.floor(m/12);m=((m%12)+12)%12;const out=[];
+  for(let d=1;d<=31;d++){const dt=new Date(Date.UTC(y,m,d));if(dt.getUTCMonth()!==m)break;const w=dt.getUTCDay(),f=dt.toISOString().slice(0,10);
+    if(w===0||FESTIVOS_RUTA.includes(f)||(off===0&&f<h))continue;out.push({f,w,peso:w===6?.5:1})}
+  return out;
+}
+const diaTxt=f=>new Date(f+'T12:00:00Z').toLocaleDateString('es-CO',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).replace('.','');
+const zonaCmp=(a,b)=>{const x=ctc(a)||{},y=ctc(b)||{};return snm(x.ciu).localeCompare(snm(y.ciu))||snm(x.dir).localeCompare(snm(y.dir))};
+const estTxt=c=>c.est+(c.rec!=null?' · '+c.rec+' d sin comprar':'');
+function bloqueRuta(id,titulo,sub,cls,dias,color){
+  if(!CONT)return `<div class="card"><h3>${esc(titulo)}</h3><p>Cargando los datos de contacto (direcciones) para armar el rutero…</p></div>`;
+  const con=cls.filter(c=>paradaMapa(c)).sort(zonaCmp),sin=cls.filter(c=>!paradaMapa(c));
+  if(!dias.length)return `<div class="card"><h3>${esc(titulo)}</h3><p>No quedan días hábiles en este mes.</p></div>`;
+  const W=sum(dias,d=>d.peso);let cum=0,i0=0;
+  const lotes=dias.map(d=>{cum+=d.peso;const h=Math.round(con.length*cum/W);const l=con.slice(i0,h);i0=h;return {...d,lista:l}});
+  UI.rd=UI.rd||{};const hoy=hoyBog(),sel=lotes.find(l=>l.f===UI.rd[id])||lotes.find(l=>l.f>=hoy)||lotes[0];
+  const idx=(window.PLN=window.PLN||[]).length;
+  window.PLN.push({l:{n:titulo+' '+sel.f},lista:sel.lista.map(c=>({c,motivos:[estTxt(c)],dv:null})),lotes,sin,titulo});
+  const ciu=[...new Set(sel.lista.map(c=>(ctc(c)||{}).ciu).filter(Boolean))].join(', ');
+  return `<div class="card area" style="--c:${color||'#0a5d44'}"><h3>${esc(titulo)} <span>${cls.length} clientes · ${con.length} con dirección</span></h3><p class="lee">${sub}</p>
+  <p class="lee"><b>Calendario del mes</b> (lunes a viernes completos, sábado medio día). Toque un día:</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px">${lotes.map(l=>`<button data-rdia="${esc(id+'|'+l.f)}" style="padding:6px 9px;border-radius:10px;border:1px solid #0a5d44;background:${l.f===sel.f?'#0a5d44':'#fff'};color:${l.f===sel.f?'#fff':'#0a5d44'};font-size:12px;line-height:1.2">${esc(diaTxt(l.f))}<br><b>${l.lista.length}</b>${l.w===6?' · ½':''}</button>`).join('')}</div>
+  <h4 style="margin:6px 0">${esc(diaTxt(sel.f))} · ${sel.lista.length} visitas${ciu?' · '+esc(ciu):''}</h4>
+  ${sel.lista.length?`<div class="sc"><table><tr><th>Ruta</th><th>#</th><th>Cliente</th><th>Ciudad</th><th>Teléfono</th><th>Dirección</th><th>Estado</th></tr>${sel.lista.map((c,i)=>{const x=ctc(c)||{};return `<tr><td><input type="checkbox" data-rt="${idx}" value="${i}" checked></td><td>${i+1}</td><td><a href="#" data-cli="${esc(c.k)}">${esc(c.t.replace(/^\d+\s*/,''))}</a></td><td>${esc(x.ciu||'—')}</td><td>${telsHtml(x)}</td><td>${esc(x.dir&&x.dir!=='0'?x.dir:'—')}</td><td>${cbadge(c.est)}</td></tr>`}).join('')}</table></div>`:'<p>Sin visitas este día.</p>'}
+  <p><button data-ruta="${idx}">🗺 Ver ruta del día en el mapa</button> <button data-rxl="${idx}">⬇ Excel del día</button> <button data-rmes="${idx}">⬇ Excel de todo el mes</button></p><div id="rta${idx}"></div>
+  ${sin.length?`<details class="cmp"><summary>📞 ${sin.length} clientes sin dirección en contactos (gestionar por llamada o WhatsApp)</summary><p class="lee">${sin.slice(0,60).map(c=>esc(c.t.replace(/^\d+\s*/,''))+' '+telsHtml(ctc(c))).join('<br>')}${sin.length>60?'<br>… y '+(sin.length-60)+' más (están en el Excel del mes)':''}</p></details>`:''}</div>`;
+}
 function vPlan(){
   if(!HS)return sinHist();
   if(!VIS&&!visErr&&typeof clave!=='undefined'&&clave)cargarVisitas();
-  const n=UI.pn||8,pls=planVisitas(n).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as));
-  if(UI.zona&&CONT)pls.forEach(p=>p.lista.sort((a,b)=>{const x=ctc(a.c)||{},y=ctc(b.c)||{};return (x.ciu||'zzz').localeCompare(y.ciu||'zzz')||(x.dir||'zzz').localeCompare(y.dir||'zzz')}));
-  window.PLN=pls;
-  return `<div class="hero">${kpi('Asesores con plan',pls.filter(p=>p.lista.length).length,'de '+pls.length)}${kpi('Clientes por visitar',sum(pls,p=>p.lista.length),'priorizados hoy')}${kpi('Con deuda por cobrar',sum(pls,p=>p.lista.filter(x=>x.d).length),short(sum(pls,p=>sum(p.lista.filter(x=>x.d),x=>x.d.neto)))+' en total')}</div>
-  <div class="card"><h3>Plan de visitas por asesor <small>(clientes que más conviene visitar hoy)</small></h3><p>Se arma con el comportamiento de compra, la cartera y las visitas registradas. Se descartan los visitados en los últimos 7 días.</p>
-  <p>Clientes por asesor: <select id="pn">${[5,8,12,20].map(v=>`<option value="${v}" ${v===n?'selected':''}>${v}</option>`).join('')}</select> <button id="pcsv">⬇ Exportar plan</button> <button id="pzona">${UI.zona?'Orden por prioridad':'🧭 Ordenar por zona (rutero)'}</button>${VIS?'':' <small>(Cargando las visitas registradas…)</small>'}</p></div>
-  ${pls.map(p=>`<div class="card area" style="--c:${colorArea(p.l.p)}"><h3>${esc(p.l.n)} <span>${esc(p.l.p)} · lleva ${pct(p.l.av)}</span></h3>${p.lista.length?`<div class="sc"><table><tr>${CONT?'<th title="Marque las paradas de la ruta">Ruta</th>':''}<th>#</th><th>Cliente</th>${CONT?'<th>Ciudad</th><th>Teléfono</th><th>Dirección</th>':''}<th>Por qué visitarlo</th><th>Compra al mes</th><th>Última visita</th></tr>${p.lista.map((x,i)=>`<tr data-cli="${esc(x.c.k)}">${CONT?(y=>'<td>'+(paradaMapa(x.c)?`<input type="checkbox" data-rt="${pls.indexOf(p)}" value="${i}" checked>`:'<small title="Sin dirección">—</small>')+'</td>')():''}<td>${i+1}</td><td><a href="#" data-cli="${esc(x.c.k)}">${esc(x.c.t.replace(/^\d+\s*/,''))}</a>${CONT?'':(x.d&&x.d.tel?'<br><small>Tel. '+esc(x.d.tel)+'</small>':'')}</td>${CONT?(x=>'<td>'+(x&&x.ciu?esc(x.ciu):'—')+'</td><td>'+(x?telsHtml(x):'—')+'</td><td>'+(x&&x.dir&&x.dir!=='0'?esc(x.dir):'—')+'</td>')(ctc(x.c)):''}<td>${x.motivos.map(m=>`<div>${esc(m)}</div>`).join('')}</td><td>${short(x.c.prom)}</td><td>${x.dv===null?'<span class="b y">Sin visita registrada</span>':fecha(M.corte-x.dv)+' · hace '+x.dv+' d'}</td></tr>`).join('')}</table></div><p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoPlan(p))}">💬 Enviar este plan por WhatsApp</a>${CONT?` <button data-ruta="${pls.indexOf(p)}">🗺 Ver ruta en el mapa</button> <button data-rxl="${pls.indexOf(p)}">⬇ Excel del rutero</button>`:''}</p><div id="rta${pls.indexOf(p)}"></div>`:'<p>No hay clientes que requieran visita prioritaria.</p>'}</div>`).join('')||'<div class="card">Sin asesores con meta.</div>'}`;
+  const n=UI.pn||8,hoy=hoyBog();if(UI.rm==null)UI.rm=+hoy.slice(8,10)>=22?1:0;
+  const dias=diasRuta(UI.rm),cl=clientes().filter(c=>!/consumidor final|^222222/i.test(c.t+' '+c.k));
+  window.PLN=[];
+  const todos=planVisitas(n).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as)),pls=todos.filter(p=>!esExtRuta(p.l.n));
+  /* clientes de cada externo: asesor asignado en contactos o quien lo atendió; así ninguno queda sin dueño */
+  const dueno=new Map();cl.forEach(c=>{const x=ctc(c);const e=RUTA_EXT.find(n=>x&&x.c2&&mismoAsesor(x.c2,n))||RUTA_EXT.find(n=>mismoAsesor(c.v,n));if(e)dueno.set(c.k,e)});
+  const ext=(UI.as||UI.ar?RUTA_EXT.filter(e=>todos.some(p=>mismoAsesor(p.l.n,e))):RUTA_EXT);
+  const sel=`<p>Mes del rutero: <select id="rmes"><option value="0" ${UI.rm===0?'selected':''}>Este mes (días que faltan)</option><option value="1" ${UI.rm===1?'selected':''}>Mes siguiente</option></select> · ${dias.length} días de ruta</p>`;
+  const bExt=ext.map(e=>bloqueRuta('e'+snm(e).replace(/ /g,''),'Rutero mensual · '+e,'Todos sus clientes asignados (asesor asignado en contactos o quien lo atendió), agrupados por ciudad y dirección y repartidos en lotes diarios. Enfoque: venta, recuperación comercial y cuidado de la cartera de clientes.',cl.filter(c=>dueno.get(c.k)===e),dias,'#0a5d44')).join('');
+  let bCoord='';
+  if(esGestor()&&!UI.as&&!UI.ar){
+    const ord=cl.filter(c=>c.total>0).sort((a,b)=>b.total-a.total),gr=ord.slice(0,40),seg=ord.slice(40).filter(c=>c.est!=='Perdido').slice(0,120);
+    bCoord=bloqueRuta('cg','Ruta de coordinación · clientes grandes e importantes','Los 40 clientes que más han comprado en el año: visita personal de la coordinación para cuidarlos.',gr,dias,'#7a3e9d')+bloqueRuta('cs','Ruta de coordinación · seguimiento y fidelización','Los siguientes 120 clientes por compra del año que siguen activos: seguimiento y fidelización para mantenerlos comprando.',seg,dias,'#1f6fb2');
+  }
+  const wa=(c,a)=>{const x=ctc(c);const cel=x&&x.tels.find(esMovil);return cel?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/57${cel}?text=${encodeURIComponent('Hola, buen día. Le escribe '+String(a).split(' ')[0].toLowerCase().replace(/^./,m=>m.toUpperCase())+' de Distribuciones Johnson. Quería saludarle y saber cómo le podemos colaborar con sus próximos pedidos.')}" onclick="event.stopPropagation()">💬 WhatsApp</a>`:(x&&x.tels.length?`<a class="btn" href="tel:${x.tels[0]}" onclick="event.stopPropagation()">📞 Llamar</a>`:'<small>sin teléfono</small>')};
+  const bCont=pls.map(p=>`<div class="card area" style="--c:${colorArea(p.l.p)}"><h3>${esc(p.l.n)} <span>${esc(p.l.p)} · lleva ${pct(p.l.av)}</span></h3>${p.lista.length?`<div class="sc"><table><tr><th>#</th><th>Cliente</th><th>Teléfono</th><th>Por qué contactarlo</th><th>Compra al mes</th><th>Contactar</th></tr>${p.lista.map((x,i)=>`<tr data-cli="${esc(x.c.k)}"><td>${i+1}</td><td><a href="#" data-cli="${esc(x.c.k)}">${esc(x.c.t.replace(/^\d+\s*/,''))}</a></td><td>${CONT?telsHtml(ctc(x.c)):(x.d&&x.d.tel?esc(x.d.tel):'—')}</td><td>${x.motivos.map(m=>`<div>${esc(m)}</div>`).join('')}</td><td>${short(x.c.prom)}</td><td>${CONT?wa(x.c,p.l.n):''}</td></tr>`).join('')}</table></div><p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoPlan(p))}">💬 Enviar este plan por WhatsApp</a></p>`:'<p>No hay clientes que requieran contacto prioritario.</p>'}</div>`).join('');
+  return `<div class="hero">${kpi('Asesores externos',ext.length,'con rutero mensual')}${kpi('Clientes en rutero',sum(ext,e=>cl.filter(c=>dueno.get(c.k)===e).length),'repartidos en '+dias.length+' días')}${kpi('Plan de contactabilidad',pls.filter(p=>p.lista.length).length,'asesores · llamadas y WhatsApp')}</div>
+  <div class="card"><h3>Plan de visitas</h3><p>Los <b>asesores externos</b> tienen un <b>rutero del mes</b> con todos sus clientes asignados, dividido en lotes diarios por zona (para no perder ningún cliente). Los <b>demás asesores</b> tienen un <b>plan de contactabilidad</b>: llamadas y contacto por WhatsApp. La coordinación tiene sus rutas de clientes grandes y de seguimiento y fidelización.</p>${sel}
+  <p>Clientes por asesor en contactabilidad: <select id="pn">${[5,8,12,20].map(v=>`<option value="${v}" ${v===n?'selected':''}>${v}</option>`).join('')}</select> <button id="pcsv">⬇ Exportar plan de contactabilidad</button>${VIS?'':' <small>(Cargando las visitas registradas…)</small>'}</p></div>
+  ${bCoord}${bExt}
+  ${bCont?`<h3 style="margin:14px 4px 4px">📞 Plan de contactabilidad (llamadas y WhatsApp)</h3>${bCont}`:''}`;
 }
 function vCalidad(){
   const C=[],add=(est,t,v,q)=>C.push({est,t,v,q});
@@ -1381,7 +1429,12 @@ const paradaMapa=c=>{const x=ctc(c);if(!x)return '';const d=(x.dir&&x.dir!=='0'?
 const mapaUrl=q=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
 function paradasMarcadas(i){const p=(window.PLN||[])[i];if(!p)return [];return [...document.querySelectorAll('input[data-rt="'+i+'"]:checked')].map(b=>p.lista[+b.value]).filter(Boolean)}
 document.addEventListener('click',e=>{
-  if(e.target.id==='pzona'){UI.zona=!UI.zona;render();return}
+  const rd=e.target.closest('[data-rdia]');if(rd){const [id,f]=rd.dataset.rdia.split('|');UI.rd=UI.rd||{};UI.rd[id]=f;render(true);return}
+  const rm=e.target.closest('[data-rmes]');
+  if(rm){const p=(window.PLN||[])[+rm.dataset.rmes];if(!p)return;const rows=[['Fecha','Día','Orden','Cliente','Estado','Teléfono','Dirección','Ciudad','Ver en mapa']];
+    p.lotes.forEach(l=>l.lista.forEach((c,k)=>{const x=ctc(c)||{},q=paradaMapa(c);rows.push([l.f,diaTxt(l.f),k+1,c.t.replace(/^\d+\s*/,''),estTxt(c),telsTxt(x),x.dir||'',x.ciu||'',q?mapaUrl(q):''])}));
+    (p.sin||[]).forEach(c=>{const x=ctc(c)||{};rows.push(['SIN DIRECCIÓN','','',c.t.replace(/^\d+\s*/,''),estTxt(c),telsTxt(x),'',x.ciu||'',''])});
+    xlsx('rutero-mes-'+p.titulo.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g,'-').slice(0,60)+'.xlsx',rows,'Rutero del mes');return}
   const r=e.target.closest('[data-ruta]');
   if(r){const i=+r.dataset.ruta,st=paradasMarcadas(i).map(x=>({n:x.c.t.replace(/^\d+\s*/,''),q:paradaMapa(x.c)})).filter(x=>x.q),box=document.getElementById('rta'+i);
     if(!st.length){box.innerHTML='<p class="lee">Marque al menos una parada con dirección.</p>';return}
@@ -1390,7 +1443,7 @@ document.addEventListener('click',e=>{
       return '<p><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(dest)+(way?'&waypoints='+encodeURIComponent(way):'')+'">🗺 Ruta '+(tr.length>1?(k+1)+' (paradas '+(k*10+1)+'–'+(k*10+g.length)+')':'')+'</a></p>'}).join('')+'<ol class="lee">'+st.map(x=>'<li>'+esc(x.n)+' — <a target="_blank" rel="noopener" href="'+mapaUrl(x.q)+'">ver en mapa</a></li>').join('')+'</ol>';return}
   const xl=e.target.closest('[data-rxl]');
   if(xl){const i=+xl.dataset.rxl,p=(window.PLN||[])[i];if(!p)return;const sel=paradasMarcadas(i);
-    xlsx('rutero-'+p.l.n.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g,'-')+'.xlsx',[['Orden','Cliente','Teléfono','Dirección','Ciudad','Por qué visitarlo','Compra al mes','Última visita','Ver en mapa'],...sel.map((x,k)=>{const c=ctc(x.c)||{},q=paradaMapa(x.c);return [k+1,x.c.t.replace(/^\d+\s*/,''),telsTxt(c),c.dir||'',c.ciu||'',x.motivos.join(' · ').replace(/[🟠🔴📉⏰🧾]/gu,'').replace(/\s+/g,' ').trim(),Math.round(x.c.prom||0),x.dv===null?'Sin visita registrada':fecha(M.corte-x.dv),q?mapaUrl(q):'']})],'Rutero')}
+    xlsx('rutero-'+p.l.n.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g,'-')+'.xlsx',[['Orden','Cliente','Teléfono','Dirección','Ciudad','Por qué visitarlo','Compra al mes','Última visita','Ver en mapa'],...sel.map((x,k)=>{const c=ctc(x.c)||{},q=paradaMapa(x.c);return [k+1,x.c.t.replace(/^\d+\s*/,''),telsTxt(c),c.dir||'',c.ciu||'',x.motivos.join(' · ').replace(/[🟠🔴📉⏰🧾]/gu,'').replace(/\s+/g,' ').trim(),Math.round(x.c.prom||0),x.dv==null?'—':fecha(M.corte-x.dv),q?mapaUrl(q):'']})],'Rutero')}
 });
 function xlsx(name,rows,hoja){
   const ws=XLSX.utils.aoa_to_sheet(rows);
@@ -2470,7 +2523,7 @@ function vKrev(){
 }
 document.addEventListener('input',e=>{if(e.target.id==='kq'){UI.kq=e.target.value;UI.kp=0;$('#ktabla').innerHTML=tablaK()}});
 document.addEventListener('click',e=>{
-  if(e.target.id==='pcsv'){const pls=planVisitas(UI.pn||8).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as));csv('plan_de_visitas.csv',[['Asesor','Área','#','Cliente','NIT','Por qué visitarlo','Compra al mes','Última visita','Deuda','Teléfono','Dirección','Ciudad'],...pls.flatMap(p=>p.lista.map((x,i)=>[p.l.n,p.l.p,i+1,x.c.t,x.c.k,x.motivos.join(' | '),Math.round(x.c.prom),x.dv===null?'Sin visita':fecha(M.corte-x.dv),x.d?Math.round(x.d.neto):0,telsTxt(ctc(x.c)||{}),(ctc(x.c)||{}).dir||'',(ctc(x.c)||{}).ciu||'']))]);return}
+  if(e.target.id==='pcsv'){const pls=planVisitas(UI.pn||8).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as)&&!esExtRuta(p.l.n));csv('plan_de_visitas.csv',[['Asesor','Área','#','Cliente','NIT','Por qué visitarlo','Compra al mes','Última visita','Deuda','Teléfono','Dirección','Ciudad'],...pls.flatMap(p=>p.lista.map((x,i)=>[p.l.n,p.l.p,i+1,x.c.t,x.c.k,x.motivos.join(' | '),Math.round(x.c.prom),x.dv===null?'Sin visita':fecha(M.corte-x.dv),x.d?Math.round(x.d.neto):0,telsTxt(ctc(x.c)||{}),(ctc(x.c)||{}).dir||'',(ctc(x.c)||{}).ciu||'']))]);return}
   const p=e.target.closest('[data-kp]');if(p){UI.kp=(UI.kp||0)+ +p.dataset.kp;$('#ktabla').innerHTML=tablaK();return}
   if(e.target.id==='kcsv'){const f=['ka','kv','ke','ks','kn','kc'].filter(hay),cl=buscarK(cclientes(cdocs())).filter(c=>c.neto>0||UI.kc),slug=f.map(k=>String(UI[k]).replace(/[^A-Za-z0-9]+/g,'-').slice(0,18)).join('_');
     csv('cartera'+(slug?'_'+slug:'')+'.csv',[['Cliente','NIT o cédula','Teléfono','Ciudad','Vendedor','Debe neto','Facturas','Días más antiguo','Última compra','¿Sigue comprando? (60 días)','Filtros aplicados'],...cl.map(c=>[c.t,c.k,c.tel,c.ciu,c.vend,Math.round(c.neto),c.nf,c.dias,c.ult?fecha(c.ult):'',c.compra?'Sí':'No',f.map(k=>FNOM[k]+': '+fTexto(k)).join(' | ')||'Ninguno'])])}
