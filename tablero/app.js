@@ -750,6 +750,12 @@ function lectura(c){
   if(c.ciclo)t.push(`Compra cada ${Math.round(c.ciclo)} días y lleva ${c.rec} sin comprar${c.rec>c.ciclo*1.5?': <b>ya está atrasado</b>':''}.`);
   return t.join(' ');
 }
+function contactoLinea(c){
+  if(!CONT)return `<p style="background:#f4f8fd;border-radius:8px;padding:8px 10px">📇 ${CONTERR?'<b>Contacto:</b> '+esc(CONTERR):'Cargando los datos de contacto del cliente… aparecerán aquí en unos segundos.'}</p>`;
+  const x=ctc(c);
+  if(!x)return `<p style="background:#f4f8fd;border-radius:8px;padding:8px 10px">📇 Este cliente no aparece en el archivo de contactos «${esc(CONT.name||'')}».</p>`;
+  return `<p style="background:#f4f8fd;border-radius:8px;padding:8px 10px;line-height:1.7">📱 <b>Teléfono:</b> ${telsHtml(x)}<br>📍 <b>Dirección:</b> ${x.dir&&x.dir!=='0'?esc(x.dir):'<span style="color:#8a8f98">sin dirección</span>'}${x.ciu?' · <b>'+esc(x.ciu)+'</b>':''}${x.c1||x.c2?`<br><small>${x.c1?'Clasificación: '+esc(x.c1):''}${x.c1&&x.c2?' · ':''}${x.c2?'Asesor asignado: '+esc(x.c2):''}</small>`:''}</p>`;
+}
 function fichaCliente(c){
   const meses=c.mm,max=Math.max(...meses.map(m=>m.n),1),ventas=c.rows.filter(r=>!isSvc(r.d));
   const prods=group(ventas,r=>r.d);
@@ -761,7 +767,7 @@ function fichaCliente(c){
   const top=prods.slice(0,12),pm=top.map(p=>{const v=meses.map(()=>0);c.rows.forEach(r=>{if(r.d===p.k&&ym(r.f)<=ym(M.corte)&&Math.floor(ym(r.f)/12)===Math.floor(ym(M.corte)/12))v[moDe(r.f)]+=r.q});return [p,v]});
   const facturas=[...c.rows.reduce((m,r)=>{const k=r.f+'#'+(r.doc||''),o=m.get(k)||{f:r.f,doc:r.doc,v:r.v,n:0,p:[]};o.n+=r.n;o.p.push(`${corto(r.d,30)} (${Math.round(r.q)})`);m.set(k,o);return m},new Map()).values()].sort((a,b)=>b.f-a.f);
   const dias=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d=>[d,facturas.filter(x=>x.n>0&&wd(x.f)===d).length]).filter(x=>x[1]),md=Math.max(...dias.map(x=>x[1]),1);
-  return `<div class="card sel" id="ficha"><h3>${esc(c.t)} ${cbadge(c.est)} <button data-cli="">Cerrar ficha</button> <button data-en="ficha" data-c="${esc(c.k)}">🔗 Enlazar con otro cliente</button></h3>${enlInfo(c)}
+  return `<div class="card sel" id="ficha"><h3>${esc(c.t)} ${cbadge(c.est)} <button data-cli="">Cerrar ficha</button> <button data-en="ficha" data-c="${esc(c.k)}">🔗 Enlazar con otro cliente</button></h3>${contactoLinea(c)}${enlInfo(c)}
   <p>${lectura(c)}</p><p>Última compra <b>${dlabel(c.ult)}</b>. Lo atendió ${esc(c.v)}${c.area?' · '+esc(c.area):''}.</p>
   <p>Cliente desde <b>${fecha(c.primera)}</b> (primera compra en el histórico) · ${c.compras} días con compra en total · comprado por año: ${Object.entries(c.pa).sort().map(([y,v])=>`<b>${y}</b> ${short(v)}`).join(' · ')}${c.vsAnt==null?'':` · lo que va del año frente al mismo período del año anterior: ${flecha(c.vsAnt)}`}.</p>
   <div class="kpis">${kpi('Comprado en el año',short(c.total),money(c.total))}${kpi('Número de compras',c.nc,c.activos+' meses con compra')}${kpi('Ticket promedio',short(c.ticket),'por compra')}${kpi('Tendencia 3 meses',flecha(c.tend),'contra los 3 anteriores')}</div>
@@ -1391,7 +1397,7 @@ function contactosEnListas(){
   });
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-xl]');if(!b)return;const l=tablaClientes();if(!l.length)return;xlsx('clientes-'+(UI.ce||'todos').toLowerCase().replace(/\s+/g,'-')+'.xlsx',datosClientes(l),UI.ce||'Clientes')});
-const volver=c=>`<p><button data-cli="">‹ Volver a la lista</button> <span class="b" style="background:${CCOL[c.est]}22">${c.est}</span></p>${fichaContacto(c)}${graficasCliente(c)}${fichaCliente(c)}`;
+const volver=c=>`<p><button data-cli="">‹ Volver a la lista</button> <span class="b" style="background:${CCOL[c.est]}22">${c.est}</span></p>${graficasCliente(c)}${fichaCliente(c)}`;
 function carteraDe(c){
   if(!CAR)return `<div class="card warn">🧾 <b>Cartera:</b> todavía no se ha cargado el archivo de cartera, por eso no se puede cruzar este cliente.</div>`;
   const docs=cdocs(['ka','kv','ke','ks','kc','kn']).filter(d=>d.k===c.k),cl=cclientes(docs)[0];
