@@ -50,7 +50,8 @@ function parse(buf){
   const sinSub=Math.abs(num(tot[4])-nsP.venta)<2&&Math.abs(num(tot[6])-nsP.proy)<2; /* el total del Panel puede excluir o incluir Subdistribución */
   const xl={venta:sinSub?num(tot[4]):num(tot[4])-subP.venta,meta:sinSub?num(tot[2]):num(tot[2])-subP.meta,proy:sinSub?num(tot[6]):num(tot[6])-subP.proy,com:num(panel[9]&&panel[9][5])};
   const metasHoja=(()=>{const k=wb.SheetNames.find(x=>x.trim().toLowerCase()==='metas');if(!k)return null;const r=XLSX.utils.sheet_to_json(wb.Sheets[k],{header:1,raw:true,defval:null});const hi=r.findIndex(x=>x[0]==='Área'&&x[1]==='Línea');if(hi<0)return null;const meses=r[hi].slice(2).map(x=>String(x||'').trim()).filter(Boolean);const filas=[];for(let i=hi+1;i<r.length;i++){const x=r[i];if(!x[0]||/^control/i.test(String(x[0]))||x[1]==='Diferencia')break;filas.push({p:String(x[0]).trim(),n:String(x[1]||'').trim(),v:meses.map((_,j)=>typeof x[2+j]==='number'?x[2+j]:null)})}return {meses,filas}})();
-  return {metasHoja,festivos,mesMeta,mesAviso,all:rows.filter(r=>r.f<=corte),rows:rows.filter(r=>r.f<=corte),max:corte,days,corte,total,trans,rest:total-trans,puntos,lineas,verde,amarillo,escala,lider,xl,subV};
+  const asig=new Map();try{const k=wb.SheetNames.find(x=>x.trim().toLowerCase()==='asesores');if(k){const r=XLSX.utils.sheet_to_json(wb.Sheets[k],{header:1,raw:true,defval:null});const hi=r.findIndex(x=>x.some((c,i)=>/^vendedor/i.test(String(c||'').trim())&&/^punto/i.test(String(x[i+1]||'').trim())));if(hi>=0){const ci=r[hi].findIndex(c=>/^vendedor/i.test(String(c||'').trim()));for(let i=hi+1;i<r.length;i++){const v=r[i][ci],p=r[i][ci+1];if(typeof v!=='string'||!v.trim())break;if(typeof p==='string'&&p.trim()&&!/^sin asignar$/i.test(p.trim())&&!SUB.test(p))asig.set(v,p.trim())}}}}catch(e){}
+  return {asig,metasHoja,festivos,mesMeta,mesAviso,all:rows.filter(r=>r.f<=corte),rows:rows.filter(r=>r.f<=corte),max:corte,days,corte,total,trans,rest:total-trans,puntos,lineas,verde,amarillo,escala,lider,xl,subV};
 }
 
 /* ---------- cálculos ---------- */
@@ -1821,14 +1822,12 @@ let _AN=null;
 const nf=n=>Math.round(n||0).toLocaleString('es-CO');
 const vr=(a,b)=>b>0?a/b-1:null;
 const cdia=(()=>{const m=new Map();return s=>{let r=m.get(s);if(!r){const d=new Date(Math.round((s-25569)*864e5));r={y:d.getUTCFullYear(),mo:d.getUTCMonth(),dd:d.getUTCDate(),wd:d.getUTCDay()};m.set(s,r)}return r}})();
-const PUNTO_PREF={'FV FEP':'Peletería','FV ART':'El Artesano','FV FED':'Logística y Externos','FV FEM':'Placa Centro'};
-const puntoDoc=d=>{const p=String(d||'').replace(/[\s\-_.]*\d+\s*$/,'').replace(/\s+/g,' ').trim().toUpperCase();return PUNTO_PREF[p]||(p?'Otros documentos ('+p+')':'(sin documento)')};
 function anData(){
-  const own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||''].join('|');
+  const AH=store.get('asigHist',{}),own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||'',JSON.stringify(AH)].join('|');
   if(_AN&&_AN.key===key)return _AN;
   const cd=cdia(M.corte),recs=[];
   for(const r of todas(true)){const o=own.get(r.v);if(UI.ar&&o?.a!==UI.ar)continue;if(UI.as&&o?.k!==UI.as)continue;
-    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:puntoDoc(r.doc),t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
+    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:(M.asig&&M.asig.get(r.v))||AH[r.v]||o?.a||'Sin punto asignado',t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
   const ys=[...new Set(recs.map(r=>r.y))].sort();
   return _AN={key,recs,ys,cm:cd.mo,cd:cd.dd,ya:cd.y};
 }
@@ -1930,7 +1929,9 @@ function anAreas({AG,A,B,a,b,col,S}){
   const ordena=S.ord||'b';if(ordena==='d')ve.sort((x,y)=>y.d-x.d);else if(ordena==='dn')ve.sort((x,y)=>x.d-y.d);
   const TV=anTabla(['Asesor','Área actual del asesor',A,B,'Cambio $','Cambio %','Part. '+B],ve.slice(0,40).map(o=>anFila([`<a href="#" data-andr="ase|${esc(o.k)}">${esc(o.k)}</a>`,esc(own.get(o.k)?.a||'(ya no está / sin área)'),money(o.a),money(o.b),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(o.v),pct(o.b/tb)])));
   const ord=`<label>Ordenar asesores por <select data-an="ord">${[['b','Venta '+B],['d','Mayor crecimiento $'],['dn','Mayor caída $']].map(([v,t])=>`<option value="${v}" ${ordena===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  return `<div class="card"><h3>Por punto de venta</h3>${TA}<p class="nota">El punto de venta sale del prefijo de la factura, igual en todos los años: FV FEP = Peletería, FV ART = El Artesano, FV FED = Logística y Externos, FV FEM = Placa Centro. Las devoluciones y notas (DMC, NCCL, NDCL) salen aparte con su prefijo, para que no se mezclen con la venta de un punto.</p></div><div class="card"><h3>Por asesor (los 40 mayores)</h3>${ord}${TV}</div>`;
+  const AH=store.get('asigHist',{}),sinP=mk(a.ven,b.ven).filter(o=>(o.a||o.b)&&!(M.asig&&M.asig.get(o.k))&&!AH[o.k]&&!own.get(o.k)).sort((x,y)=>y.a+y.b-x.a-x.b).slice(0,25),pts=[...new Set([...(M.asig?M.asig.values():[])])].sort();
+  const asigC=sinP.length?`<div class="card warn"><h3>Vendedores sin punto asignado (${sinP.length})</h3><p class="nota">Estos vendedores no están en la hoja «Asesores» del Excel (por ejemplo, asesores que ya no trabajan). Su venta no se puede ubicar en un punto. Si usted sabe a qué punto pertenecían, asígnelo aquí y el comparativo los cuenta en ese punto (queda guardado en este navegador).</p>${anTabla(['Vendedor',A,B,'Asignar a'],sinP.map(o=>anFila([esc(o.k),money(o.a),money(o.b),`<select data-anasig="${esc(o.k)}"><option value="">Elegir punto…</option>${pts.map(p=>`<option>${esc(p)}</option>`).join('')}</select>`])))}</div>`:'';
+  return asigC+`<div class="card"><h3>Por punto de venta</h3>${TA}<p class="nota">Igual que en el reporte de ventas: cada venta cuenta en el punto que la hoja «Asesores» del Excel le asigna al vendedor (venta neta, con devoluciones), y se aplica igual a todos los años. Los vendedores que no están en esa hoja aparecen como «Sin punto asignado», como «sin asignar» en el reporte. No incluye Subdistribución.</p></div><div class="card"><h3>Por asesor (los 40 mayores)</h3>${ord}${TV}</div>`;
 }
 function anCli({D,AG,A,B,a,b,col,ys,S}){
   const tB=sum([...b.cli.values()],x=>x.n)||1,tA=sum([...a.cli.values()],x=>x.n)||1;
@@ -1992,7 +1993,7 @@ function anEst({D,AG,A,B,col,ys,S}){
   const IX=anTabla(['Mes','Índice estacional','',''],idx.map((v,i)=>anFila([MESX[i],(v*100).toFixed(0),anMini(v,1.4,v>=1?'#1baf7a':'#d03b3b'),v>=1.1?'🔥 mes fuerte':v<=.9?'🧊 mes flojo':'normal'])),`<p class="nota">Promedio de ${base.map(y=>y).join(', ')} (${compl.length?'años completos':'incluye el año en curso'}). Útil para fijar metas y planear inventario.</p>`);
   return `<div class="card"><h3>Mapa de calor de meses · ${MEDN[med]}</h3>${H}</div><div class="grid2"><div class="card"><h3>Índice estacional</h3>${IX}</div><div class="card"><h3>Meses más fuertes y más flojos</h3>${anTabla(['Posición','Mes','Índice'],[...ord.slice(0,3).map((o,k)=>anFila(['🔝 '+(k+1),MESX[o.i],(o.v*100).toFixed(0)])),...ord.slice(-3).reverse().map((o,k)=>anFila(['🔻 '+(k+1),MESX[o.i],(o.v*100).toFixed(0)]))])}</div></div>`;
 }
-document.addEventListener('change',e=>{const k=e.target.dataset?.an;if(!k)return;const v=e.target.value;UI.an=UI.an||{};UI.an[k]=['A','B','mes'].includes(k)?+v:v;if(k==='B'&&UI.an.A>=UI.an.B)UI.an.A=null;render(true)});
+document.addEventListener('change',e=>{if(e.target.dataset?.anasig&&e.target.value){const m=store.get('asigHist',{});m[e.target.dataset.anasig]=e.target.value;store.set('asigHist',m);render(true);return}const k=e.target.dataset?.an;if(!k)return;const v=e.target.value;UI.an=UI.an||{};UI.an[k]=['A','B','mes'].includes(k)?+v:v;if(k==='B'&&UI.an.A>=UI.an.B)UI.an.A=null;render(true)});
 document.addEventListener('click',e=>{const s=e.target.closest('[data-ansec]');if(s){UI.an=UI.an||{};UI.an.sec=s.dataset.ansec;render(true);return}const dr=e.target.closest('[data-andr]');if(dr){e.preventDefault();const [d,...kk]=dr.dataset.andr.split('|');UI.an=UI.an||{};UI.an[{are:'fa',ase:'fv',pro:'fp',cli:'fc'}[d]]=kk.join('|');UI.an.sec='des';render(true);scrollTo(0,0);return}const cl=e.target.closest('[data-anclr]');if(cl){UI.an=UI.an||{};if(cl.dataset.anclr==='all')UI.an.fa=UI.an.fv=UI.an.fp=UI.an.fc='';else UI.an[cl.dataset.anclr]='';render(true);return}const xl=e.target.closest('[data-anxl]');if(xl&&window.ANX){xlsx(window.ANX.n,window.ANX.r,'Comparativo');return}const m=e.target.closest('[data-anmes]');if(m){UI.an=UI.an||{};UI.an.mes=+m.dataset.anmes;if(UI.tab==='anios')render(true)}});
 document.addEventListener('input',e=>{if(e.target.id==='ancli'){const r=$('#ancres');if(r)r.innerHTML=anBuscaCli(e.target.value,anData(),UI.an)}if(e.target.id==='anpro'){const r=$('#anpres');if(r)r.innerHTML=anBuscaPro(e.target.value,anData())}});
 
