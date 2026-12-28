@@ -2748,14 +2748,14 @@ function personasCarta(){
 const MESES_ES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const fechaLarga=()=>{const d=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Bogota'}));return d.getDate()+' de '+MESES_ES[d.getMonth()]+' de '+d.getFullYear()};
 const mayus=t=>t.charAt(0).toUpperCase()+t.slice(1);
-function cartaHTML(p,mi,c,logo){
+function cartaHTML(p,mi,c,logo,conMem){
   const h=M.metasHoja,mes=h.meses[mi],meta=p.v[mi],actual=mes.toLowerCase()===MESES_ES[ym(M.corte)%12]+' '+Math.floor(ym(M.corte)/12);
   const filas=[['Meta de ventas asignada a usted',money(meta)]];
   if(p.punto&&p.punto[mi])filas.push(['Meta total del punto de venta '+p.area,money(p.punto[mi])]);
   if(actual&&M.total){filas.push(['Días hábiles del mes',String(M.total)]);filas.push(['Venta diaria promedio requerida',money(meta/M.total)])}
   const esc_=(M.escala[p.area]||[]).filter(([t,r])=>r>0);
   const comp=c.compromisos.split('\n').map(s=>s.trim()).filter(Boolean);
-  return `<div class="carta"><div class="mem">${logo?`<img src="${logo}" alt="">`:''}<div><b>${esc(c.empresa)}</b><span>${esc(c.lema)}</span></div></div>
+  return `<div class="carta">${conMem?'':`<div class="mem">${logo?`<img src="${logo}" alt="">`:''}<div><b>${esc(c.empresa)}</b><span>${esc(c.lema)}</span></div></div>`}
   <p class="der">${esc(c.ciudad)}, ${fechaLarga()}</p>
   <p>Señor(a)<br><b>${esc(p.nombre.toUpperCase())}</b><br>${esc(p.cargo)}<br>${esc(c.empresa)}<br>Ciudad</p>
   <p><b>Asunto: Socialización de metas comerciales — ${esc(mayus(mes))}</b></p>
@@ -2768,9 +2768,12 @@ function cartaHTML(p,mi,c,logo){
   <p>Su gestión es fundamental para alcanzar los resultados del período. Reiteramos nuestra disposición para acompañarle y apoyarle en lo que requiera, y agradecemos su compromiso y dedicación con la compañía.</p>
   <p>Atentamente,</p><div class="fir"><span></span><b>${esc(c.firmante||'______________________')}</b><br>${esc(c.cargoF)}<br>${esc(c.empresa)}</div>
   <div class="rec">Recibido y aceptado:<br><br>Firma: ______________________________ &nbsp; C.C.: ________________ &nbsp; Fecha: ____________</div>
-  <div class="pie">${esc(c.empresa)}${c.direccion?' · '+esc(c.direccion):''}</div></div>`;
+  ${conMem?'':`<div class="pie">${esc(c.empresa)}${c.direccion?' · '+esc(c.direccion):''}</div>`}</div>`;
 }
 const CSS_CARTA=`.carta{font:13px/1.5 Georgia,'Times New Roman',serif;color:#1d2733;background:#fff;padding:36px 48px;max-width:780px;margin:0 auto;box-sizing:border-box}.carta .mem{display:flex;align-items:center;gap:16px;border-bottom:3px solid #104281;padding-bottom:10px;margin-bottom:22px}.carta .mem img{height:64px}.carta .mem b{display:block;font-size:22px;color:#104281;letter-spacing:.5px}.carta .mem span{font-size:12px;color:#6b7785;font-style:italic}.carta .der{text-align:right}.carta p{margin:0 0 12px;text-align:justify}.carta ol{margin:0 0 12px;padding-left:22px}.carta li{margin-bottom:4px;text-align:justify}.carta table.mt{border-collapse:collapse;margin:4px 0 14px;width:100%}.carta .mt td{border:1px solid #b9c3cf;padding:6px 10px}.carta .mt tr td:first-child{background:#eef3f9;width:60%}.carta .fir{margin-top:34px}.carta .fir span{display:block;width:240px;border-top:1px solid #1d2733;margin-bottom:4px}.carta .rec{margin-top:26px;border:1px dashed #9aa6b4;padding:10px 12px;font-size:12px}.carta .pie{margin-top:22px;border-top:1px solid #b9c3cf;padding-top:6px;text-align:center;font-size:11px;color:#6b7785}`;
+const CSS_MEM=`.cartaP{background:#fff center top/100% 100% no-repeat;padding:19% 8% 14% 15.5%;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.18);max-width:794px;margin:0 auto;min-height:1123px}.cartaP .carta{padding:0;max-width:none;background:none}`;
+let membURL=null;
+async function membData(){if(membURL!==null)return membURL;try{const b=await (await fetch('membrete.png')).blob();membURL=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}catch{membURL=''}return membURL}
 let logoURL=null;
 async function logoData(){if(logoURL!==null)return logoURL;try{const b=await (await fetch('logo.jpg')).blob();logoURL=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}catch{logoURL=''}return logoURL}
 function leerCarta(){
@@ -2783,8 +2786,8 @@ function seleccionCarta(){
   return lista.map(x=>x.p);
 }
 async function pintarCarta(){
-  leerCarta();const lg=await logoData(),sel=seleccionCarta(),box=$('#ct-prev');if(!box)return;
-  box.innerHTML=sel.length?`<style>${CSS_CARTA}</style>${cartaHTML(sel[0],+CART.m,CART.cfg,lg)}${sel.length>1?`<p class="np"><b>Se generarán ${sel.length} cartas</b> (una por persona, cada una en su hoja). Arriba ve la primera como muestra.</p>`:''}`:'<p>Esa persona no tiene meta asignada para el mes elegido.</p>';
+  leerCarta();const lg=await logoData(),mb=await membData(),sel=seleccionCarta(),box=$('#ct-prev');if(!box)return;
+  box.innerHTML=sel.length?`<style>${CSS_CARTA}${CSS_MEM}</style><div class="cartaP" style="background-image:url(${mb})">${cartaHTML(sel[0],+CART.m,CART.cfg,lg,true)}</div>${sel.length>1?`<p class="np"><b>Se generarán ${sel.length} cartas</b> (una por persona, cada una en su hoja). Arriba ve la primera como muestra.</p>`:''}`:'<p>Esa persona no tiene meta asignada para el mes elegido.</p>';
 }
 function vCarta(){
   const h=M.metasHoja;
@@ -2806,9 +2809,12 @@ document.addEventListener('input',e=>{if(e.target.closest('#ct-form,#ct-compromi
 document.addEventListener('change',e=>{if(e.target.closest('#ct-form,#ct-escala'))pintarCarta()});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-ct]');if(!b)return;
-  leerCarta();const lg=await logoData(),sel=seleccionCarta();if(!sel.length)return;
-  const cuerpo=sel.map(p=>cartaHTML(p,+CART.m,CART.cfg,lg)).join('<div style="page-break-after:always"></div>');
-  const doc=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Carta de metas</title><style>@page{size:letter;margin:14mm}body{margin:0}${CSS_CARTA}.carta{max-width:none;padding:0}</style></head><body>${cuerpo}</body></html>`;
+  leerCarta();const lg=await logoData(),mb=await membData(),sel=seleccionCarta();if(!sel.length)return;
+  const word=b.dataset.ct==='word';
+  const cuerpo=word?sel.map(p=>cartaHTML(p,+CART.m,CART.cfg,lg)).join('<div style="page-break-after:always"></div>')
+    :sel.map(p=>`<table class="flujo"><thead><tr><td><div class="sp1"></div></td></tr></thead><tbody><tr><td class="cont">${cartaHTML(p,+CART.m,CART.cfg,lg,true)}</td></tr></tbody><tfoot><tr><td><div class="sp2"></div></td></tr></tfoot></table>`).join('<div style="page-break-after:always"></div>');
+  const css=word?`@page{size:letter;margin:14mm}body{margin:0}${CSS_CARTA}.carta{max-width:none;padding:0}`:`@page{size:A4;margin:0}html,body{margin:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}${CSS_CARTA}.fondo{position:fixed;left:0;top:0;width:210mm;height:297mm;z-index:-1}.flujo{width:100%;border-collapse:collapse}.sp1{height:37mm}.sp2{height:25mm}.cont{padding:0 17mm 0 33mm;vertical-align:top}.carta{max-width:none;padding:0;font-size:12px;line-height:1.36}.carta p{margin-bottom:7px}.carta li{margin-bottom:2px}.carta .fir{margin-top:20px}.carta .rec{margin-top:12px;padding:7px 10px}.carta .mt td{padding:4px 9px}`;
+  const doc=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Carta de metas</title><style>${css}</style></head><body>${word?'':`<img class="fondo" src="${mb}" alt="">`}${cuerpo}</body></html>`;
   if(b.dataset.ct==='word'){
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿',doc],{type:'application/msword'}));a.download='Carta de metas '+(sel.length>1?'equipo':sel[0].nombre)+' '+M.metasHoja.meses[+CART.m]+'.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);return;
   }
