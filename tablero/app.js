@@ -1381,18 +1381,37 @@ function serieCliente(c,g){
   const ok=UI.fo||0;
   if(g==='sem'){const ini=f=>{const n=Math.floor(f);return n-((new Date((n-25569)*864e5).getUTCDay()+6)%7)},w1=ini(M.corte)-7*26*ok;return ag(f=>ini(f),w=>'Sem '+dlabel(w),Array.from({length:26},(_,i)=>w1-7*(25-i)))}
   if(g==='dia'){const d1=Math.floor(M.corte)-45*ok;return ag(f=>Math.floor(f),d=>dlabel(d),Array.from({length:45},(_,i)=>d1-44+i))}
-  return c.mm.map((m,i)=>({lab:MES[i],full:MES[i],n:m.n,q:m.q,c:m.c}));
+  const yS=UI.fy||yr(M.corte);
+  if(yS===yr(M.corte))return c.mm.map((m,i)=>({lab:MES[i],full:MES[i],n:m.n,q:m.q,c:m.c,mi:i}));
+  return ag(f=>ym(f),k=>MES[k%12],Array.from({length:12},(_,i)=>yS*12+i)).map((x,i)=>({...x,mi:i}));
 }
 function graficasCliente(c){
   const g=UI.fg||'mes',ser=serieCliente(c,g);
   const bar1=(t,val,fmt,col)=>{const d=ser.map(val),n=d.length,bw=Math.max(g==='mes'||g==='anio'?35:22,420/n),W=bw*n,H=170,B=22,top=Math.max(...d,1)*1.18,k=Math.max(1,Math.ceil(30/bw)),fs=n>20?9:11;
-    return `<div class="card"><h3>${t}</h3><div class="sc"><svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,900)}px;width:100%" role="img" aria-label="${t}">${d.map((v,i)=>{const h=Math.max(v,0)/top*(H-B),lb=ser[i].lab;return `<rect x="${i*bw+2}" y="${H-B-h}" width="${bw-4}" height="${h}" rx="2" fill="${col}"><title>${esc(lb)}: ${v?fmt(v):'—'}</title></rect>${v&&(n<=20||h>14)?`<text style="font-size:${fs}px" x="${i*bw+bw/2}" y="${H-B-h-3}" text-anchor="middle">${fmt(v)}</text>`:''}${i%k===0||n<=12?`<text style="font-size:${fs}px" x="${i*bw+bw/2}" y="${H-6}" text-anchor="middle">${esc(lb.replace('Sem ',''))}</text>`:''}`}).join('')}</svg></div></div>`};
-  if(UI.fok!==c.k){UI.fok=c.k;UI.fo=0}
+    return `<div class="card"><h3>${t}</h3><div class="sc"><svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,900)}px;width:100%" role="img" aria-label="${t}">${d.map((v,i)=>{const h=Math.max(v,0)/top*(H-B),lb=ser[i].lab;return `<rect ${g==='mes'?`data-fmes="${i}" style="cursor:pointer;${UI.fmes===i?'stroke:#222;stroke-width:2':''}"`:''} x="${i*bw+2}" y="${H-B-h}" width="${bw-4}" height="${h}" rx="2" fill="${col}"><title>${esc(lb)}: ${v?fmt(v):'—'}</title></rect>${v&&(n<=20||h>14)?`<text style="font-size:${fs}px" x="${i*bw+bw/2}" y="${H-B-h-3}" text-anchor="middle">${fmt(v)}</text>`:''}${i%k===0||n<=12?`<text style="font-size:${fs}px" x="${i*bw+bw/2}" y="${H-6}" text-anchor="middle">${esc(lb.replace('Sem ',''))}</text>`:''}`}).join('')}</svg></div></div>`};
+  if(UI.fok!==c.k){UI.fok=c.k;UI.fo=0;UI.fmes=null;UI.fy=0}
   const prim=Math.floor(Math.min(...c.rows.map(r=>r.f),M.corte)),tam=g==='sem'?182:45,maxK=Math.max(0,Math.ceil((Math.floor(M.corte)-prim+1)/tam)-1);if((UI.fo||0)>maxK)UI.fo=maxK;
   const fo=UI.fo||0,ft=g==='anio'?'cada año':g==='mes'?'cada mes':g==='sem'?'cada semana':'cada día';
   const rango=(g==='sem'||g==='dia')?`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px"><button data-fo="1" ${fo>=maxK?'disabled':''}>‹ Lote anterior</button><input type="range" id="fosl" min="0" max="${maxK}" value="${maxK-fo}" style="flex:1;min-width:140px" ${maxK?'':'disabled'} aria-label="Línea del tiempo"><button data-fo="-1" ${fo<=0?'disabled':''}>Lote siguiente ›</button></div><p class="lee"><b>${ser[0].full}</b> al <b>${ser[ser.length-1].full}</b> · lote ${maxK-fo+1} de ${maxK+1} (${g==='sem'?'26 semanas':'45 días'} cada uno). Mueva la línea del tiempo para ir atrás en la historia del cliente.</p>`:'';
-  return `<div class="card"><h3>Ver las compras por <span class="seg">${Object.entries(FG).map(([k,v])=>`<button data-fg="${k}" class="${g===k?'on':''}">${v}</button>`).join(' ')}</span></h3><p class="lee">${g==='mes'?'Meses del año en curso.':g==='anio'?'Todos los años del histórico.':g==='sem'?'Semanas de lunes a domingo; la etiqueta es el lunes de la semana.':'Día por día, para ver los huecos entre compras.'}</p>${rango}</div>
-  <div class="grid2">${bar1('Cuánto compró '+ft+' (millones)',x=>x.n,v=>(v/1e6).toLocaleString('es-CO',{maximumFractionDigits:1}),'#2a78d6')}${bar1('Cuántas veces compró '+ft,x=>x.c,v=>v,'#1baf7a')}</div>`;
+  const ys=[...new Set(c.rows.map(r=>new Date(Math.round((r.f-25569)*864e5)).getUTCFullYear()).concat([new Date(Math.round((M.corte-25569)*864e5)).getUTCFullYear()]))].sort(),yAct=UI.fy||ys[ys.length-1];
+  const chipsMes=g==='mes'?`<div style="margin-top:8px"><span class="seg">${ys.map(y=>`<button data-fy="${y}" class="${yAct===y?'on':''}">${y}</button>`).join(' ')}</span></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">${MES.map((m,i)=>`<button data-fmes="${i}" style="padding:6px 10px;border-radius:10px;border:1px solid #0a5d44;background:${UI.fmes===i?'#0a5d44':'#fff'};color:${UI.fmes===i?'#fff':'#0a5d44'}">${m}</button>`).join('')}${UI.fmes!=null?'<button data-fmes="x">✕ Quitar mes</button>':''}</div><p class="lee">Toque un mes (aquí o en la barra) para ver ese mes desglosado por semanas y por días.</p>`:'';
+  return `<div class="card"><h3>Ver las compras por <span class="seg">${Object.entries(FG).map(([k,v])=>`<button data-fg="${k}" class="${g===k?'on':''}">${v}</button>`).join(' ')}</span></h3><p class="lee">${g==='mes'?'Meses del año elegido.':g==='anio'?'Todos los años del histórico.':g==='sem'?'Semanas de lunes a domingo; la etiqueta es el lunes de la semana.':'Día por día, para ver los huecos entre compras.'}</p>${rango}${chipsMes}</div>
+  <div class="grid2">${bar1('Cuánto compró '+ft+' (millones)',x=>x.n,v=>(v/1e6).toLocaleString('es-CO',{maximumFractionDigits:1}),'#2a78d6')}${bar1('Cuántas veces compró '+ft,x=>x.c,v=>v,'#1baf7a')}</div>${g==='mes'?detalleMes(c,yAct):''}`;
+}
+function detalleMes(c,y){
+  const m=UI.fmes;if(m==null||m==='x')return '';
+  const ser=g=>0,ini=f=>{const n=Math.floor(f);return n-((new Date((n-25569)*864e5).getUTCDay()+6)%7)},a0=Date.UTC(y,m,1)/864e5+25569,a1=Math.min(Date.UTC(y,m+1,0)/864e5+25569,Math.floor(M.corte));
+  if(a0>M.corte)return `<div class="card"><h3>${MES[m]} ${y}</h3><p>Ese mes aún no ha ocurrido.</p></div>`;
+  const rs=c.rows.filter(r=>r.f>=a0&&r.f<a1+1),mk=(keys,kf,lab)=>{const mp=new Map(keys.map(k=>[k,{lab:lab(k),full:fecha(k),n:0,q:0,docs:new Set()}]));rs.forEach(r=>{const x=mp.get(kf(r.f));if(!x)return;x.n+=r.n;x.q+=r.q;if(r.n>0)x.docs.add((r.doc||'')+'#'+r.f)});return [...mp.values()].map(x=>({lab:x.lab,full:x.full,n:Math.round(x.n),q:x.q,c:x.docs.size}))};
+  const dkeys=Array.from({length:a1-Math.floor(a0)+1},(_,i)=>Math.floor(a0)+i),wkeys=[...new Set(dkeys.map(ini))];
+  const dias=mk(dkeys,f=>Math.floor(f),d=>dlabel(d)),sems=mk(wkeys,ini,w=>'Sem '+dlabel(Math.max(w,Math.floor(a0))));
+  const tot=sum(dias,x=>x.n),nc=sum(dias,x=>x.c),mx=Math.max(...dias.map(x=>x.n),1),ms=Math.max(...sems.map(x=>x.n),1);
+  const bars=(sr,t,val,fmt,col)=>{const d=sr.map(val),n=d.length,bw=Math.max(n>12?20:40,420/n),W=bw*n,H=150,B=20,top=Math.max(...d,1)*1.18,k=Math.max(1,Math.ceil(28/bw));return `<div class="card"><h3>${t}</h3><div class="sc"><svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W,900)}px;width:100%">${d.map((v,i)=>{const h=Math.max(v,0)/top*(H-B);return `<rect x="${i*bw+2}" y="${H-B-h}" width="${bw-4}" height="${h}" rx="2" fill="${col}"><title>${esc(sr[i].lab)}: ${v?fmt(v):'—'}</title></rect>${v&&(n<=16||h>14)?`<text style="font-size:${n>16?9:11}px" x="${i*bw+bw/2}" y="${H-B-h-3}" text-anchor="middle">${fmt(v)}</text>`:''}${i%k===0?`<text style="font-size:${n>16?9:11}px" x="${i*bw+bw/2}" y="${H-5}" text-anchor="middle">${esc(sr[i].lab.replace('Sem ',''))}</text>`:''}`}).join('')}</svg></div></div>`};
+  const mm=v=>(v/1e6).toLocaleString('es-CO',{maximumFractionDigits:1});
+  return `<div class="card sel"><h3>📅 ${MES[m]} ${y} desglosado <button data-fmes="x">✕ Quitar mes</button></h3><div class="kpis">${kpi('Comprado en el mes',short(tot),money(tot))}${kpi('Compras',nc,'facturas con venta')}${kpi('Días con compra',dias.filter(x=>x.c).length,'de '+dias.length+' días')}${kpi('Ticket promedio',nc?short(tot/nc):'—','por compra')}</div></div>
+  <div class="grid2">${bars(sems,'Por semana (millones)',x=>x.n,mm,'#2a78d6')}${bars(dias,'Por día (millones)',x=>x.n,mm,'#1baf7a')}</div>
+  <div class="grid2"><div class="card"><h3>Semanas del mes</h3><div class="sc"><table class="mx"><tr><th>Semana</th><th>Comprado</th><th></th><th>Compras</th><th>Ticket</th></tr>${sems.map(x=>`<tr><td>${esc(x.lab)}</td><td>${money(x.n)}</td><td style="width:35%">${bar(x.n/ms,[0,'n'])}</td><td>${x.c}</td><td>${x.c?short(x.n/x.c):'—'}</td></tr>`).join('')}</table></div></div>
+  <div class="card"><h3>Días con compra</h3><div class="sc"><table class="mx"><tr><th>Día</th><th>Comprado</th><th></th><th>Compras</th><th>Unidades</th></tr>${dias.filter(x=>x.n||x.c).map(x=>`<tr><td>${esc(x.full)}</td><td>${money(x.n)}</td><td style="width:35%">${bar(x.n/mx,[0,'n'])}</td><td>${x.c}</td><td>${Math.round(x.q).toLocaleString('es-CO')}</td></tr>`).join('')||'<tr><td colspan="5">Sin compras en este mes.</td></tr>'}</table></div></div></div>`;
 }
 function tablaPeriodo(c){
   const g=UI.fg||'mes',ser=serieCliente(c,g),mx=Math.max(...ser.map(m=>m.n),1),rows=g==='dia'?ser.filter(m=>m.n||m.c).reverse():(g==='sem'?ser.slice().reverse():ser);
@@ -1561,11 +1580,13 @@ function vVentas(){
   ${hayCli()?'':`<div class="card"><h3>Venta por día hábil, por área <small>(según el área actual de cada vendedor; no incluye vendedores sin ventas este mes)</small></h3>${mensualAreas()}</div>`}`;
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-est],[data-mes],[data-met],[data-chip],[data-ver],[data-fg],[data-fo]');if(!t)return;
+  const t=e.target.closest('[data-est],[data-mes],[data-met],[data-chip],[data-ver],[data-fg],[data-fo],[data-fy],[data-fmes]');if(!t)return;
   if(t.hasAttribute('data-est'))UI.ce=UI.ce===t.dataset.est?'':t.dataset.est;
   else if(t.hasAttribute('data-mes'))UI.mes=+t.dataset.mes;
   else if(t.hasAttribute('data-met'))UI.met=t.dataset.met;
   else if(t.hasAttribute('data-fg')){UI.fg=t.dataset.fg;UI.fo=0}
+  else if(t.hasAttribute('data-fy')){UI.fy=+t.dataset.fy;UI.fmes=null}
+  else if(t.hasAttribute('data-fmes')){const v=t.dataset.fmes;UI.fmes=v==='x'||UI.fmes===+v?null:+v}
   else if(t.hasAttribute('data-fo'))UI.fo=Math.max(0,(UI.fo||0)+ +t.dataset.fo);
   else if(t.hasAttribute('data-chip')){UI.ce=t.dataset.chip;UI.cp=0}
   else{const est=UI.ce;ir('cbuscar');UI.ce=est;scrollTo(0,0)}
