@@ -1821,12 +1821,14 @@ let _AN=null;
 const nf=n=>Math.round(n||0).toLocaleString('es-CO');
 const vr=(a,b)=>b>0?a/b-1:null;
 const cdia=(()=>{const m=new Map();return s=>{let r=m.get(s);if(!r){const d=new Date(Math.round((s-25569)*864e5));r={y:d.getUTCFullYear(),mo:d.getUTCMonth(),dd:d.getUTCDate(),wd:d.getUTCDay()};m.set(s,r)}return r}})();
+const PUNTO_PREF={'FV FEP':'Peletería','FV ART':'El Artesano','FV FED':'Logística y Externos','FV FEM':'Placa Centro'};
+const puntoDoc=d=>{const p=String(d||'').replace(/[\s\-_.]*\d+\s*$/,'').replace(/\s+/g,' ').trim().toUpperCase();return PUNTO_PREF[p]||(p?'Otros documentos ('+p+')':'(sin documento)')};
 function anData(){
   const own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||''].join('|');
   if(_AN&&_AN.key===key)return _AN;
   const cd=cdia(M.corte),recs=[];
   for(const r of todas(true)){const o=own.get(r.v);if(UI.ar&&o?.a!==UI.ar)continue;if(UI.as&&o?.k!==UI.as)continue;
-    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:o?.a||'(sin área actual)',t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
+    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:puntoDoc(r.doc),t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
   const ys=[...new Set(recs.map(r=>r.y))].sort();
   return _AN={key,recs,ys,cm:cd.mo,cd:cd.dd,ya:cd.y};
 }
@@ -1923,12 +1925,12 @@ const fmedF=(v,med)=>med==='n'?money(v):nf(v);
 function anAreas({AG,A,B,a,b,col,S}){
   const mk=(ga,gb)=>[...new Set([...ga.keys(),...gb.keys()])].map(k=>({k,a:ga.get(k)||0,b:gb.get(k)||0})).map(o=>({...o,d:o.b-o.a,v:vr(o.b,o.a)}));
   const ar=mk(a.area,b.area).sort((x,y)=>y.b-x.b),tb=b.n||1,mx=Math.max(...ar.map(o=>Math.abs(o.d)),1);
-  const TA=anTabla(['Área',A,B,'Cambio $','Cambio %','Aporte al cambio','Part. '+B],ar.map(o=>anFila([`<a href="#" data-andr="are|${esc(o.k)}">${esc(o.k)}</a>`,money(o.a),money(o.b),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(o.v),anMini(o.d,mx,o.d>=0?'#1baf7a':'#d03b3b'),pct(o.b/tb)])));
+  const TA=anTabla(['Punto de venta',A,B,'Cambio $','Cambio %','Aporte al cambio','Part. '+B],ar.map(o=>anFila([`<a href="#" data-andr="are|${esc(o.k)}">${esc(o.k)}</a>`,money(o.a),money(o.b),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(o.v),anMini(o.d,mx,o.d>=0?'#1baf7a':'#d03b3b'),pct(o.b/tb)])));
   const own=duenos(),ve=mk(a.ven,b.ven).sort((x,y)=>y.b-x.b);
   const ordena=S.ord||'b';if(ordena==='d')ve.sort((x,y)=>y.d-x.d);else if(ordena==='dn')ve.sort((x,y)=>x.d-y.d);
-  const TV=anTabla(['Asesor','Área actual',A,B,'Cambio $','Cambio %','Part. '+B],ve.slice(0,40).map(o=>anFila([`<a href="#" data-andr="ase|${esc(o.k)}">${esc(o.k)}</a>`,esc(own.get(o.k)?.a||'(ya no está / sin área)'),money(o.a),money(o.b),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(o.v),pct(o.b/tb)])));
+  const TV=anTabla(['Asesor','Área actual del asesor',A,B,'Cambio $','Cambio %','Part. '+B],ve.slice(0,40).map(o=>anFila([`<a href="#" data-andr="ase|${esc(o.k)}">${esc(o.k)}</a>`,esc(own.get(o.k)?.a||'(ya no está / sin área)'),money(o.a),money(o.b),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(o.v),pct(o.b/tb)])));
   const ord=`<label>Ordenar asesores por <select data-an="ord">${[['b','Venta '+B],['d','Mayor crecimiento $'],['dn','Mayor caída $']].map(([v,t])=>`<option value="${v}" ${ordena===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  return `<div class="card"><h3>Por área</h3>${TA}<p class="nota">El área se toma del vendedor actual; los que ya no venden este mes aparecen en «sin área actual».</p></div><div class="card"><h3>Por asesor (los 40 mayores)</h3>${ord}${TV}</div>`;
+  return `<div class="card"><h3>Por punto de venta</h3>${TA}<p class="nota">El punto de venta sale del prefijo de la factura, igual en todos los años: FV FEP = Peletería, FV ART = El Artesano, FV FED = Logística y Externos, FV FEM = Placa Centro. Las devoluciones y notas (DMC, NCCL, NDCL) salen aparte con su prefijo, para que no se mezclen con la venta de un punto.</p></div><div class="card"><h3>Por asesor (los 40 mayores)</h3>${ord}${TV}</div>`;
 }
 function anCli({D,AG,A,B,a,b,col,ys,S}){
   const tB=sum([...b.cli.values()],x=>x.n)||1,tA=sum([...a.cli.values()],x=>x.n)||1;
@@ -2878,7 +2880,7 @@ document.getElementById('pjOut').addEventListener('click',()=>document.getElemen
 /* v74: desglose detallado del comparativo anual */
 function anDes({D,S,A,B,col}){
   const dim=S.dim||'are',vista=S.dv||'cmp',ord=S.dord||'b';
-  const DIM={are:['Área',r=>r.a,r=>r.a],ase:['Asesor',r=>r.v,r=>r.v],cli:['Cliente',r=>r.ck,r=>nomLimpio(r.t)],pro:['Producto',r=>r.cod,r=>nomP(r.d)],sem:['Día de la semana',r=>r.wd,r=>DSEM[r.wd]],mes:['Mes',r=>r.mo,r=>MESX[r.mo]],ter:['Tercio del mes',r=>r.dd<=10?0:r.dd<=20?1:2,r=>['Días 1–10','Días 11–20','Días 21–fin'][r.dd<=10?0:r.dd<=20?1:2]]};
+  const DIM={are:['Punto de venta',r=>r.a,r=>r.a],ase:['Asesor',r=>r.v,r=>r.v],cli:['Cliente',r=>r.ck,r=>nomLimpio(r.t)],pro:['Producto',r=>r.cod,r=>nomP(r.d)],sem:['Día de la semana',r=>r.wd,r=>DSEM[r.wd]],mes:['Mes',r=>r.mo,r=>MESX[r.mo]],ter:['Tercio del mes',r=>r.dd<=10?0:r.dd<=20?1:2,r=>['Días 1–10','Días 11–20','Días 21–fin'][r.dd<=10?0:r.dd<=20?1:2]]};
   const [dn,kf,lf]=DIM[dim],mp=new Map();
   for(const r of D.recs){if(r.y!==A&&r.y!==B)continue;
     if(S.modo==='ytd'&&(r.mo>D.cm||(r.mo===D.cm&&r.dd>D.cd)))continue;if(S.mes>=0&&r.mo!==S.mes)continue;
