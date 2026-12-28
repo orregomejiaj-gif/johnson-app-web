@@ -1382,8 +1382,8 @@ function xlsx(name,rows,hoja){
 }
 function datosClientes(lista){
   const g=gestion(),ms=[...Array(nmes()).keys()];
-  return [['Cliente','Identificación','Estado','Teléfono','Dirección','Ciudad','Clasificación (contactos)','Asesor asignado (contactos)','Lo atendió (última compra)','Área actual','Compra mensual prom.','Total año','Compras','Meses con compra','Ticket promedio','Última compra','Días sin comprar','Compra cada (días)',...ms.map(i=>'Valor '+MES[i]),...ms.map(i=>'Compras '+MES[i]),'Gestión','Nota'],
-   ...lista.map(c=>{const x=ctc(c)||{};return [String(c.t).replace(/^\d+\s*/,''),String(c.k),c.est,telsTxt(x),x.dir&&x.dir!=='0'?x.dir:'',x.ciu||'',x.c1||'',x.c2||'',c.v,c.area,Math.round(c.prom),Math.round(c.total),c.nc,c.activos,Math.round(c.ticket),fecha(c.ult),c.rec,c.ciclo?Math.round(c.ciclo):'',...c.mm.map(m=>Math.round(m.n)),...c.mm.map(m=>m.c),g[c.k]?.e||'Pendiente',g[c.k]?.n||'']})];
+  return [['Cliente','Identificación','Estado','Última compra','Días sin comprar','Teléfono','Dirección','Ciudad','Asesor que lo atendió (última compra)','Asesor asignado (contactos)','Clasificación (contactos)','Área actual','Compra mensual prom.','Total año','Compras','Meses con compra','Ticket promedio','Compra cada (días)',...ms.map(i=>'Valor '+MES[i]),...ms.map(i=>'Compras '+MES[i]),'Gestión','Nota'],
+   ...lista.map(c=>{const x=ctc(c)||{};return [String(c.t).replace(/^\d+\s*/,''),String(c.k),c.est,fecha(c.ult),c.rec,telsTxt(x),x.dir&&x.dir!=='0'?x.dir:'',x.ciu||'',c.v,x.c2||'',x.c1||'',c.area||'',Math.round(c.prom),Math.round(c.total),c.nc,c.activos,Math.round(c.ticket),c.ciclo?Math.round(c.ciclo):'',...c.mm.map(m=>Math.round(m.n)),...c.mm.map(m=>m.c),g[c.k]?.e||'Pendiente',g[c.k]?.n||'']})];
 }
 const descFiltro=()=>[UI.ce&&'estado «'+UI.ce+'»',UI.fv&&'atendía «'+UI.fv+'»',UI.ar&&'área «'+UI.ar+'»',UI.cq&&'búsqueda «'+UI.cq+'»'].filter(Boolean).join(', ')||'todos los clientes';
 function contactosEnListas(){
@@ -2299,6 +2299,7 @@ async function sincronizar(){
     if(!act)throw new Error('En la carpeta no hay un Excel cuyo nombre contenga "seguimiento"');
     const ocupado=playing||document.activeElement.matches('#view input:not([type=range]):not([type=checkbox]):not([type=radio])');
     if(!ocupado&&vistos.act!==act.id+act.modifiedTime){status('Descargando '+act.name+'…');const f=await bajar(act);if(await load(f)){vistos.act=act.id+act.modifiedTime;!limitado()&&await copia('put','act',{blob:f,name:f.name,ver:vistos.act,fecha:act.modifiedTime})}}
+    if(!cont&&!CONT)CONTERR='El servicio de Drive todavía no entrega el archivo «listado contactos clientes». Coordinación debe autorizarlo en el servicio (cambio pendiente).';
     if(!ocupado&&cont&&M&&vistos.cont!==cont.id+cont.modifiedTime){try{status('Descargando los contactos de clientes…');const f=await bajar(cont);if(await loadContactos(f)){vistos.cont=cont.id+cont.modifiedTime;render(true)}}catch(e){console.error(e);CONTERR='No se pudo leer el archivo de contactos: '+e.message}}
     if(!ocupado&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&(Date.now()-(vistos.invT||0)>6e5||!INV)){vistos.invT=Date.now();try{if(await loadInvSupa())render(true)}catch(e){console.error(e);if(!INV)INVERR=e.message}}
     if(!ocupado&&inv&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&vistos.inv!==inv.id+inv.modifiedTime){try{const f=await bajar(inv);if(await loadInv(f)){vistos.inv=inv.id+inv.modifiedTime;render(true)}}catch(e){console.error(e);INVERR=e.message}}
