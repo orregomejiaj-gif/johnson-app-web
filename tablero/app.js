@@ -1821,20 +1821,22 @@ let _AN=null;
 const nf=n=>Math.round(n||0).toLocaleString('es-CO');
 const vr=(a,b)=>b>0?a/b-1:null;
 const cdia=(()=>{const m=new Map();return s=>{let r=m.get(s);if(!r){const d=new Date(Math.round((s-25569)*864e5));r={y:d.getUTCFullYear(),mo:d.getUTCMonth(),dd:d.getUTCDate(),wd:d.getUTCDay()};m.set(s,r)}return r}})();
+const prefDoc=d=>String(d||'').replace(/[\s\-_.]*\d+\s*$/,'').replace(/\s+/g,' ').trim().toUpperCase()||'(sin prefijo)';
 function anData(){
   const own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||''].join('|');
   if(_AN&&_AN.key===key)return _AN;
   const cd=cdia(M.corte),recs=[];
   for(const r of todas(true)){const o=own.get(r.v);if(UI.ar&&o?.a!==UI.ar)continue;if(UI.as&&o?.k!==UI.as)continue;
-    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:o?.a||'(sin área actual)',t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||'')})}
-  const ys=[...new Set(recs.map(r=>r.y))].sort();
-  return _AN={key,recs,ys,cm:cd.mo,cd:cd.dd,ya:cd.y};
+    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:o?.a||'(sin área actual)',t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),pf:prefDoc(r.doc)})}
+  const ys=[...new Set(recs.map(r=>r.y))].sort(),pfs=[...new Set(recs.map(r=>r.pf))].sort();
+  return _AN={key,recs,ys,pfs,cm:cd.mo,cd:cd.dd,ya:cd.y};
 }
 function anAgg(D,S){
   const out={};
   for(const y of D.ys)out[y]={n:0,q:0,docs:new Set(),cli:new Map(),area:new Map(),ven:new Map(),pro:new Map(),mN:Array(12).fill(0),mQ:Array(12).fill(0),mD:Array.from({length:12},()=>new Set()),mC:Array.from({length:12},()=>new Set()),wd:Array(7).fill(0),wdD:Array.from({length:7},()=>new Set()),ter:[0,0,0],dias:new Map(),ult:new Map()};
   for(const r of D.recs){
     if(S.modo==='ytd'&&(r.mo>D.cm||(r.mo===D.cm&&r.dd>D.cd)))continue;
+    if(S.pf&&r.pf!==S.pf)continue;
     const g=out[r.y],an=anon(r.t),k=an?null:cid(r.t);
     g.mN[r.mo]+=r.n;g.mQ[r.mo]+=r.q;if(r.doc)g.mD[r.mo].add(r.doc);if(k)g.mC[r.mo].add(k);
     if(S.mes>=0&&r.mo!==S.mes)continue;
@@ -1869,13 +1871,13 @@ function vAnios(){
   const ys=D.ys;if(S.B==null||!ys.includes(S.B))S.B=ys[ys.length-1];if(S.A!=null&&ys.includes(S.A)&&S.A>=S.B)S.B=ys.find(y=>y>S.A);if(S.A==null||!ys.includes(S.A))S.A=ys[Math.max(ys.indexOf(S.B)-1,0)];
   const {A,B}=S,AG=anAgg(D,S),a=AG[A],b=AG[B],col=y=>PAL[ys.indexOf(y)%PAL.length],cm=D.cm,cd=D.cd;
   const cut=S.modo==='ytd'?`del 01/01 al ${String(cd).padStart(2,'0')}/${String(cm+1).padStart(2,'0')}`:'año completo';
-  const per=(S.mes>=0?MESX[S.mes]+' · ':'')+cut;
+  const per=(S.pf?S.pf+' · ':'')+(S.mes>=0?MESX[S.mes]+' · ':'')+cut;
   const sel=(k,lab,opts)=>`<label>${lab}<select data-an="${k}">${opts.map(([v,t])=>`<option value="${v}" ${String(S[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  const ctl=`<div class="card anctl" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${sel('A','Año base',ys.slice(0,-1).map(y=>[y,y]))}${sel('B','Comparar con',ys.filter(y=>y>S.A).map(y=>[y,y]))}${sel('modo','Período',[['ytd','Hasta la misma fecha ('+String(cd).padStart(2,'0')+'/'+String(cm+1).padStart(2,'0')+')'],['full','Año completo']])}${sel('mes','Mes',[[-1,'Todo el período'],...MESX.map((m,i)=>[i,m])])}${sel('med','Medida (gráficos)',Object.entries(MEDN))}</div>`;
-  const SECS=[['res','🧭 Resumen'],['mes','📅 Meses y tendencia'],['are','🏢 Áreas y asesores'],['cli','👥 Clientes'],['pro','📦 Productos'],['rit','⏱ Ritmo de ventas'],['est','🌦 Estacionalidad']];
+  const ctl=`<div class="card anctl" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${sel('A','Año base',ys.slice(0,-1).map(y=>[y,y]))}${sel('B','Comparar con',ys.filter(y=>y>S.A).map(y=>[y,y]))}${sel('modo','Período',[['ytd','Hasta la misma fecha ('+String(cd).padStart(2,'0')+'/'+String(cm+1).padStart(2,'0')+')'],['full','Año completo']])}${sel('mes','Mes',[[-1,'Todo el período'],...MESX.map((m,i)=>[i,m])])}${sel('med','Medida (gráficos)',Object.entries(MEDN))}${sel('pf','Prefijo de factura',[['','Todos los prefijos'],...D.pfs.map(p=>[p,p])])}</div>`;
+  const SECS=[['res','🧭 Resumen'],['pre','🧾 Prefijos de facturación'],['mes','📅 Meses y tendencia'],['are','🏢 Áreas y asesores'],['cli','👥 Clientes'],['pro','📦 Productos'],['rit','⏱ Ritmo de ventas'],['est','🌦 Estacionalidad']];
   const nav=`<div class="pills" style="margin:8px 0">${SECS.map(([k,t])=>`<button class="${S.sec===k?'on':''}" data-ansec="${k}">${t}</button>`).join('')}</div>`;
   const ctx={S,D,AG,A,B,a,b,col,per,ys};
-  const body={res:anRes,mes:anMes,are:anAreas,cli:anCli,pro:anPro,rit:anRit,est:anEst}[S.sec](ctx);
+  const body={pre:anPref,res:anRes,mes:anMes,are:anAreas,cli:anCli,pro:anPro,rit:anRit,est:anEst}[S.sec](ctx);
   return fuente()+cab+ctl+nav+`<p class="nota">Período: <b>${per}</b> · comparando <b style="color:${col(A)}">${A}</b> contra <b style="color:${col(B)}">${B}</b>. Sigue los filtros de Área y Asesor de arriba. No incluye Subdistribución; el análisis por cliente excluye consumidor final.</p><div id="anbody">${body}</div>`;
 }
 function anRes({D,AG,A,B,a,b,col,per,ys,S}){
@@ -1934,20 +1936,20 @@ function anCli({D,AG,A,B,a,b,col,ys,S}){
   const bandas=[['Más de $50 M',5e7,1e12],['$10 M a $50 M',1e7,5e7],['$1 M a $10 M',1e6,1e7],['Menos de $1 M',-1e12,1e6]];
   const TB=anTabla(['Tamaño del cliente (venta del período)','Clientes '+A,'Venta '+A,'Clientes '+B,'Venta '+B],bandas.map(([l,lo,hi])=>{const f=(g)=>{const x=[...g.cli.values()].filter(c=>c.n>=lo&&c.n<hi);return [nf(x.length),short(sum(x,c=>c.n))]};return anFila([l,...f(a),...f(b)])}));
   const m=[...new Set([...a.cli.keys(),...b.cli.keys()])].map(k=>({k,t:(b.cli.get(k)||a.cli.get(k)).t,a:a.cli.get(k)?.n||0,b:b.cli.get(k)?.n||0,fa:a.cli.get(k)?.f||0})).map(o=>({...o,d:o.b-o.a}));
-  const L=(arr,f)=>anTabla(['Cliente',A,B,'Cambio'],arr.slice(0,15).map(o=>anFila([esc(nomLimpio(o.t)),money(o.a),money(o.b),f(o)])));
+  const L=(arr,f)=>anTabla(['Cliente',A,B,'Cambio'],arr.slice(0,15).map(o=>anFila([`<a href="#" data-cli="${esc(o.k)}">${esc(nomLimpio(o.t))}</a>`,money(o.a),money(o.b),f(o)])));
   const up=o=>`<span class="up">+${money(o.d)}</span>`,dn=o=>`<span class="down">−${money(Math.abs(o.d))}</span>`;
   const topB=[...m].sort((x,y)=>y.b-x.b);
   return `<div class="grid2"><div class="card"><h3>Concentración de la venta</h3>${anTabla(['Indicador',A,B],[anFila(['Clientes activos',PA[3],PB[3]]),anFila(['Peso de los 10 mayores',PA[0],PB[0]]),anFila(['Peso de los 50 mayores',PA[1],PB[1]]),anFila(['Peso de los 100 mayores',PA[2],PB[2]])])}</div><div class="card"><h3>Clientes por tamaño</h3>${TB}</div></div>
   <div class="card"><h3>Buscar un cliente en todos los años</h3><input id="ancli" placeholder="Nombre o NIT del cliente" style="width:100%;max-width:420px"><div id="ancres" style="margin-top:8px">${anBuscaCli('',D,S)}</div></div>
   <div class="card"><h3>15 mayores clientes en ${B}</h3>${L(topB,o=>o.a?flecha(vr(o.b,o.a)):'<span class="up">nuevo</span>')}</div>
   <div class="grid2"><div class="card"><h3>Los que más crecieron</h3>${L([...m].filter(o=>o.a&&o.b&&o.d>0).sort((x,y)=>y.d-x.d),up)}</div><div class="card"><h3>Los que más bajaron</h3>${L([...m].filter(o=>o.a&&o.b&&o.d<0).sort((x,y)=>x.d-y.d),dn)}</div></div>
-  <div class="grid2"><div class="card"><h3>Nuevos en ${B}</h3>${L([...m].filter(o=>!o.a&&o.b).sort((x,y)=>y.b-x.b),up)}</div><div class="card"><h3>Compraron en ${A} y no en ${B}</h3>${anTabla(['Cliente',A,'Última compra en '+A],[...m].filter(o=>o.a&&!o.b).sort((x,y)=>y.a-x.a).slice(0,15).map(o=>anFila([esc(nomLimpio(o.t)),money(o.a),o.fa?dlabel(o.fa)+'/'+A:'—'])))}</div></div>`;
+  <div class="grid2"><div class="card"><h3>Nuevos en ${B}</h3>${L([...m].filter(o=>!o.a&&o.b).sort((x,y)=>y.b-x.b),up)}</div><div class="card"><h3>Compraron en ${A} y no en ${B}</h3>${anTabla(['Cliente',A,'Última compra en '+A],[...m].filter(o=>o.a&&!o.b).sort((x,y)=>y.a-x.a).slice(0,15).map(o=>anFila([`<a href="#" data-cli="${esc(o.k)}">${esc(nomLimpio(o.t))}</a>`,money(o.a),o.fa?dlabel(o.fa)+'/'+A:'—'])))}</div></div>`;
 }
 function anBuscaCli(q,D,S){
   q=q.trim().toLowerCase();if(q.length<3)return '<p class="nota">Escriba al menos 3 letras para ver su historia año por año.</p>';
-  const m=new Map();for(const r of D.recs){if(anon(r.t)||!String(r.t).toLowerCase().includes(q))continue;const k=cid(r.t);let o=m.get(k);if(!o)m.set(k,o={t:r.t,y:{}});o.y[r.y]=(o.y[r.y]||0)+r.n}
+  const m=new Map();for(const r of D.recs){if(anon(r.t)||!String(r.t).toLowerCase().includes(q))continue;const k=cid(r.t);let o=m.get(k);if(!o)m.set(k,o={k,t:r.t,y:{}});o.y[r.y]=(o.y[r.y]||0)+r.n}
   const arr=[...m.values()].sort((x,y)=>sum(Object.values(y.y),z=>z)-sum(Object.values(x.y),z=>z)).slice(0,20);
-  return anTabla(['Cliente',...D.ys,'Total'],arr.map(o=>anFila([esc(nomLimpio(o.t)),...D.ys.map(y=>o.y[y]?money(o.y[y]):'—'),`<b>${money(sum(Object.values(o.y),z=>z))}</b>`])),'<p class="nota">Venta de año completo de cada año (no sigue el filtro de período).</p>');
+  return anTabla(['Cliente',...D.ys,'Total'],arr.map(o=>anFila([`<a href="#" data-cli="${esc(o.k)}">${esc(nomLimpio(o.t))}</a>`,...D.ys.map(y=>o.y[y]?money(o.y[y]):'—'),`<b>${money(sum(Object.values(o.y),z=>z))}</b>`])),'<p class="nota">Venta de año completo de cada año (no sigue el filtro de período).</p>');
 }
 function anPro({D,AG,A,B,a,b,col,ys}){
   const m=[...new Set([...a.pro.keys(),...b.pro.keys()])].map(k=>{const pa=a.pro.get(k),pb=b.pro.get(k);return {k,nom:(pb||pa).nom,a:pa?.n||0,b:pb?.n||0,qa:pa?.q||0,qb:pb?.q||0,d:(pb?.n||0)-(pa?.n||0)}});
@@ -1988,7 +1990,7 @@ function anEst({D,AG,A,B,col,ys,S}){
   return `<div class="card"><h3>Mapa de calor de meses · ${MEDN[med]}</h3>${H}</div><div class="grid2"><div class="card"><h3>Índice estacional</h3>${IX}</div><div class="card"><h3>Meses más fuertes y más flojos</h3>${anTabla(['Posición','Mes','Índice'],[...ord.slice(0,3).map((o,k)=>anFila(['🔝 '+(k+1),MESX[o.i],(o.v*100).toFixed(0)])),...ord.slice(-3).reverse().map((o,k)=>anFila(['🔻 '+(k+1),MESX[o.i],(o.v*100).toFixed(0)]))])}</div></div>`;
 }
 document.addEventListener('change',e=>{const k=e.target.dataset?.an;if(!k)return;const v=e.target.value;UI.an=UI.an||{};UI.an[k]=['A','B','mes'].includes(k)?+v:v;if(k==='B'&&UI.an.A>=UI.an.B)UI.an.A=null;render(true)});
-document.addEventListener('click',e=>{const s=e.target.closest('[data-ansec]');if(s){UI.an=UI.an||{};UI.an.sec=s.dataset.ansec;render(true);return}const m=e.target.closest('[data-anmes]');if(m){UI.an=UI.an||{};UI.an.mes=+m.dataset.anmes;if(UI.tab==='anios')render(true)}});
+document.addEventListener('click',e=>{const s=e.target.closest('[data-ansec]');if(s){UI.an=UI.an||{};UI.an.sec=s.dataset.ansec;render(true);return}const pf=e.target.closest('[data-anpf]');if(pf){e.preventDefault();UI.an=UI.an||{};UI.an.pf=pf.dataset.anpf;UI.an.sec='res';render(true);scrollTo(0,0);return}const m=e.target.closest('[data-anmes]');if(m){UI.an=UI.an||{};UI.an.mes=+m.dataset.anmes;if(UI.tab==='anios')render(true)}});
 document.addEventListener('input',e=>{if(e.target.id==='ancli'){const r=$('#ancres');if(r)r.innerHTML=anBuscaCli(e.target.value,anData(),UI.an)}if(e.target.id==='anpro'){const r=$('#anpres');if(r)r.innerHTML=anBuscaPro(e.target.value,anData())}});
 
 /* ========== top clientes: del mejor al peor, con la escala de tiempo móvil ========== */
@@ -2870,3 +2872,21 @@ document.addEventListener('click',async e=>{
 });
 arrancar();
 document.getElementById('pjOut').addEventListener('click',()=>document.getElementById('salir').click());
+
+/* v72: comparativo por prefijo de facturación (se lee del texto del documento: «FV FEP 1234» → «FV FEP») */
+function anPref({D,S,A,B,col}){
+  const ag={};for(const y of [A,B])ag[y]=new Map();
+  for(const r of D.recs){if(r.y!==A&&r.y!==B)continue;
+    if(S.modo==='ytd'&&(r.mo>D.cm||(r.mo===D.cm&&r.dd>D.cd)))continue;if(S.mes>=0&&r.mo!==S.mes)continue;
+    const m=ag[r.y];let o=m.get(r.pf);if(!o)m.set(r.pf,o={n:0,q:0,docs:new Set(),cli:new Set(),mN:Array(12).fill(0)});
+    o.n+=r.n;o.q+=r.q;if(r.doc)o.docs.add(r.doc);if(r.t&&!anon(r.t))o.cli.add(cid(r.t));o.mN[r.mo]+=r.n}
+  const ks=[...new Set([...ag[A].keys(),...ag[B].keys()])],z=()=>({n:0,q:0,docs:new Set(),cli:new Set(),mN:Array(12).fill(0)});
+  const L=ks.map(k=>({k,a:ag[A].get(k)||z(),b:ag[B].get(k)||z()})).sort((x,y)=>(y.b.n||0)-(x.b.n||0));
+  const tipo=k=>/^(FV|FE|FAC)/.test(k)?'Factura':/^(DMC|DV|DEV)/.test(k)?'Devolución':/^(NC)/.test(k)?'Nota crédito':/^(ND)/.test(k)?'Nota débito':'Otro';
+  const tA=sum(L,o=>o.a.n)||1,tB=sum(L,o=>o.b.n)||1,mx=Math.max(...L.map(o=>Math.abs(o.b.n-o.a.n)),1);
+  const T=anTabla(['Prefijo','Tipo','Venta '+A,'Venta '+B,'Cambio $','Cambio %','Aporte al cambio','Part. '+A,'Part. '+B,'Facturas '+A,'Facturas '+B,'Ticket '+A,'Ticket '+B,'Clientes '+A,'Clientes '+B,'Unid. '+A,'Unid. '+B],
+    L.map(o=>anFila([`<a href="#" data-anpf="${esc(o.k)}"><b>${esc(o.k)}</b></a>`,tipo(o.k),money(o.a.n),money(o.b.n),(o.b.n-o.a.n>=0?'+':'−')+short(Math.abs(o.b.n-o.a.n)),flecha(vr(o.b.n,o.a.n)),anMini(o.b.n-o.a.n,mx,o.b.n-o.a.n>=0?'#1baf7a':'#d03b3b'),pct(o.a.n/tA),pct(o.b.n/tB),nf(o.a.docs.size),nf(o.b.docs.size),o.a.docs.size?short(o.a.n/o.a.docs.size):'—',o.b.docs.size?short(o.b.n/o.b.docs.size):'—',nf(o.a.cli.size),nf(o.b.cli.size),nf(o.a.q),nf(o.b.q)])).concat([anFila(['<b>Total</b>','',money(tA===1&&!L.length?0:sum(L,o=>o.a.n)),money(sum(L,o=>o.b.n)),'','','','','','','','','','','','',''])]));
+  const mt=(y)=>anTabla(['Prefijo',...MES,'Total'],L.map(o=>anFila([`<b>${esc(o.k)}</b>`,...o[y===A?'a':'b'].mN.map(v=>v?short(v):'—'),short(o[y===A?'a':'b'].n)])));
+  return `<div class="card"><h3>Venta por prefijo de facturación · ${A} contra ${B}</h3>${T}<p class="nota">El prefijo sale del texto del documento (por ejemplo «FV FEP 1234» → «FV FEP»), así que vale para todos los años del histórico. Las devoluciones (DMC) y notas (NCCL, NDCL) vienen con valor negativo o aparte según World Office: se muestran separadas para no mezclarlas con la facturación. Toque un prefijo (o use el filtro «Prefijo de factura») para ver todo el comparativo —clientes, productos, asesores, ritmo— de ese prefijo. Toque un cliente para abrir su ficha con su comportamiento año por año.</p></div>
+  <div class="card"><h3>Mes a mes por prefijo · <span style="color:${col(A)}">${A}</span></h3>${mt(A)}</div><div class="card"><h3>Mes a mes por prefijo · <span style="color:${col(B)}">${B}</span></h3>${mt(B)}</div>`;
+}
