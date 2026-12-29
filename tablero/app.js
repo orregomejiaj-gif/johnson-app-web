@@ -759,23 +759,45 @@ function contactoLinea(c){
   if(!x)return `<p style="background:#f4f8fd;border-radius:8px;padding:8px 10px">📇 Este cliente no aparece en el archivo de contactos «${esc(CONT.name||'')}».</p>`;
   return `<p style="background:#f4f8fd;border-radius:8px;padding:8px 10px;line-height:1.7">📱 <b>Teléfono:</b> ${telsHtml(x)}<br>📍 <b>Dirección:</b> ${x.dir&&x.dir!=='0'?esc(x.dir):'<span style="color:#8a8f98">sin dirección</span>'}${x.ciu?' · <b>'+esc(x.ciu)+'</b>':''}${x.c1||x.c2?`<br><small>${x.c1?'Clasificación: '+esc(x.c1):''}${x.c1&&x.c2?' · ':''}${x.c2?'Asesor asignado: '+esc(x.c2):''}</small>`:''}</p>`;
 }
+function ventanaFicha(c){
+  const g=UI.fg||'mes',hasta=Math.floor(M.corte),yr=f=>new Date(Math.round((f-25569)*864e5)).getUTCFullYear(),ini=f=>{const n=Math.floor(f);return n-((new Date((n-25569)*864e5).getUTCDay()+6)%7)},ok=UI.fo||0,dU=(y,m,d)=>Date.UTC(y,m,d)/864e5+25569;
+  let a0,a1,et;
+  if(g==='anio'){a0=Math.min(...c.rows.map(r=>r.f),hasta);a1=hasta;et='todos los años'}
+  else if(g==='mes'){const y=UI.fy||yr(M.corte);if(typeof UI.fmes==='number'){a0=dU(y,UI.fmes,1);a1=Math.min(dU(y,UI.fmes+1,0),hasta);et=MES[UI.fmes]+' '+y}else{a0=dU(y,0,1);a1=Math.min(dU(y,11,31),hasta);et='año '+y}}
+  else if(g==='sem'){const w1=ini(M.corte)-7*26*ok;a0=w1-7*25;a1=Math.min(w1+6,hasta);et='26 semanas'}
+  else{const d1=hasta-45*ok;a0=d1-44;a1=d1;et='45 días'}
+  return {g,a0,a1,et,txt:et+' · del '+fecha(Math.floor(a0))+' al '+fecha(Math.floor(a1)),rs:c.rows.filter(r=>r.f>=a0&&r.f<a1+1)};
+}
+function matrizProductos(c,V,max){
+  let ser=serieCliente(c,V.g);
+  if(V.g==='mes'&&typeof UI.fmes==='number'){const d0=Math.floor(V.a0),d1=Math.floor(V.a1),ks=Array.from({length:Math.max(d1-d0+1,0)},(_,i)=>d0+i);ser=ks.map(k=>({lab:dlabel(k)}));ser.keys=ks;ser.kf=f=>Math.floor(f);V.g2='dia'}
+  const keys=ser.keys||[],kf=ser.kf,idx=new Map(keys.map((k,i)=>[k,i]));
+  const pm=new Map();
+  for(const r of V.rs){if(isSvc(r.d))continue;const i=idx.get(kf(r.f));if(i==null)continue;let o=pm.get(r.d);if(!o)pm.set(r.d,o={p:r.d,v:keys.map(()=>0),n:0,q:0});o.v[i]+=r.q;o.n+=r.n;o.q+=r.q}
+  let L=[...pm.values()].sort((x,y)=>y.n-x.n);if(max)L=L.slice(0,max);
+  let cols=keys.map((k,i)=>i);if(V.g==='dia'||V.g==='sem'||V.g2==='dia')cols=cols.filter(i=>L.some(o=>o.v[i]));
+  return {L,cols,labs:ser.map(x=>x.lab)};
+}
 function fichaCliente(c){
-  const meses=c.mm,max=Math.max(...meses.map(m=>m.n),1),ventas=c.rows.filter(r=>!isSvc(r.d));
-  const prods=group(ventas,r=>r.d);
-  const dejo=prods.filter(p=>{const rs=c.rows.filter(r=>r.d===p.k&&r.n>0);return new Set(rs.map(r=>ym(r.f))).size>=2&&M.corte-Math.max(...rs.map(r=>r.f))>60}).slice(0,5);
-  const mios=new Set(c.rows.map(r=>code(r.d))),base=new Set(prods.slice(0,3).map(p=>p.k)),cnt=new Map();
+  const V=ventanaFicha(c),meses=c.mm,max=Math.max(...meses.map(m=>m.n),1),ventas=V.rs.filter(r=>!isSvc(r.d));
+  const prods=group(ventas,r=>r.d),prodsH=group(c.rows.filter(r=>!isSvc(r.d)),r=>r.d);
+  const wDocs=new Set(V.rs.filter(r=>r.n>0).map(r=>(r.doc||'')+'#'+r.f)),wTot=sum(V.rs,r=>r.n),wNc=wDocs.size;
+  const dejo=prodsH.filter(p=>{const rs=c.rows.filter(r=>r.d===p.k&&r.n>0);return new Set(rs.map(r=>ym(r.f))).size>=2&&M.corte-Math.max(...rs.map(r=>r.f))>60}).slice(0,5);
+  const mios=new Set(c.rows.map(r=>code(r.d))),base=new Set(prodsH.slice(0,3).map(p=>p.k)),cnt=new Map();
   clientes().forEach(o=>{if(o.k===c.k||o.rows.filter(r=>base.has(r.d)).length<2)return;new Set(o.rows.filter(r=>r.n>0&&!isSvc(r.d)&&!mios.has(code(r.d))).map(r=>r.d)).forEach(d=>cnt.set(d,(cnt.get(d)||0)+1))});
   const sug=[...cnt].sort((a,b)=>b[1]-a[1]).slice(0,5);
   const li=(a,f,v)=>a.length?'<ul>'+a.map(x=>`<li>${f(x)}</li>`).join('')+'</ul>':`<p>${v}</p>`;
-  const top=prods.slice(0,12),pm=top.map(p=>{const v=meses.map(()=>0);c.rows.forEach(r=>{if(r.d===p.k&&ym(r.f)<=ym(M.corte)&&Math.floor(ym(r.f)/12)===Math.floor(ym(M.corte)/12))v[moDe(r.f)]+=r.q});return [p,v]});
-  const facturas=[...c.rows.reduce((m,r)=>{const k=r.f+'#'+(r.doc||''),o=m.get(k)||{f:r.f,doc:r.doc,v:r.v,n:0,p:[]};o.n+=r.n;o.p.push(`${corto(r.d,30)} (${Math.round(r.q)})`);m.set(k,o);return m},new Map()).values()].sort((a,b)=>b.f-a.f);
+  const MP=matrizProductos(c,V,12);
+  const facturas=[...V.rs.reduce((m,r)=>{const k=r.f+'#'+(r.doc||''),o=m.get(k)||{f:r.f,doc:r.doc,v:r.v,n:0,p:[]};o.n+=r.n;o.p.push(`${corto(r.d,30)} (${Math.round(r.q)})`);m.set(k,o);return m},new Map()).values()].sort((a,b)=>b.f-a.f);
   const dias=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d=>[d,facturas.filter(x=>x.n>0&&wd(x.f)===d).length]).filter(x=>x[1]),md=Math.max(...dias.map(x=>x[1]),1);
   return `<div class="card sel" id="ficha"><h3>${esc(c.t)} ${cbadge(c.est)} <button data-cli="">Cerrar ficha</button> <button data-en="ficha" data-c="${esc(c.k)}">🔗 Enlazar con otro cliente</button></h3>${contactoLinea(c)}${enlInfo(c)}
   <p>${lectura(c)}</p><p>Última compra <b>${dlabel(c.ult)}</b>. Lo atendió ${esc(c.v)}${c.area?' · '+esc(c.area):''}.</p>
   <p>Cliente desde <b>${fecha(c.primera)}</b> (primera compra en el histórico) · ${c.compras} días con compra en total · comprado por año: ${Object.entries(c.pa).sort().map(([y,v])=>`<b>${y}</b> ${short(v)}`).join(' · ')}${c.vsAnt==null?'':` · lo que va del año frente al mismo período del año anterior: ${flecha(c.vsAnt)}`}.</p>
-  <div class="kpis">${kpi('Comprado en el año',short(c.total),money(c.total))}${kpi('Número de compras',c.nc,c.activos+' meses con compra')}${kpi('Ticket promedio',short(c.ticket),'por compra')}${kpi('Tendencia 3 meses',flecha(c.tend),'contra los 3 anteriores')}</div>
+  <div class="kpis">${kpi('Comprado en el período',short(wTot),money(wTot))}${kpi('Número de compras',wNc,'en el período')}${kpi('Ticket promedio',wNc?short(wTot/wNc):'—','por compra')}${kpi('Tendencia 3 meses',flecha(c.tend),'contra los 3 anteriores')}</div>
+  <p class="lee" style="background:#eef6ff;border-radius:8px;padding:8px 10px">📌 <b>Período que muestra esta ficha:</b> ${V.txt}. Los indicadores, la tabla de productos, «lo que más compra», «qué día compra» y la lista de compras siguen lo que usted elija arriba en «Ver las compras por…».</p>
+  <div class="np" style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button data-fxl="1">⬇ Descargar informe completo en Excel</button><button data-fpdf="1">🖨 Descargar en PDF</button></div>
   ${tablaPeriodo(c)}
-  <h3>Qué lleva cada mes <small>(unidades, 12 productos principales)</small></h3><div class="sc"><table class="mx"><tr><th>Producto</th>${meses.map((_,i)=>`<th>${MES[i]}</th>`).join('')}<th>Valor año</th></tr>${pm.map(([p,v])=>`<tr><td>${esc(p.k)}</td>${v.map(x=>`<td class="${x?'on':''}">${x?Math.round(x):'·'}</td>`).join('')}<td>${short(p.n)}</td></tr>`).join('')}</table></div>
+  <h3>Qué lleva cada ${V.g==='anio'?'año':V.g==='mes'&&typeof UI.fmes!=='number'?'mes':V.g==='sem'?'semana':'día'} <small>(unidades, 12 productos principales del período${V.g==='dia'||V.g==='sem'||typeof UI.fmes==='number'?'; solo columnas con compra':''})</small></h3><div class="sc"><table class="mx"><tr><th>Producto</th>${MP.cols.map(i=>`<th>${esc(MP.labs[i])}</th>`).join('')}<th>Valor del período</th></tr>${MP.L.map(o=>`<tr><td>${esc(o.p)}</td>${MP.cols.map(i=>`<td class="${o.v[i]?'on':''}">${o.v[i]?Math.round(o.v[i]):'·'}</td>`).join('')}<td>${short(o.n)}</td></tr>`).join('')||'<tr><td colspan="9">Sin compras en el período.</td></tr>'}</table></div>
   <div class="two"><div><h3>Lo que más compra</h3>${li(prods.slice(0,6),p=>esc(p.k)+' · '+short(p.n),'Sin productos.')}<h3>Qué día compra</h3>${dias.map(([d,n])=>`<div class="row"><span>${d}</span>${bar(n/md,[0,'n'])}<em>${n}</em></div>`).join('')}</div>
   <div><h3>Dejó de llevar <small>(hace más de 60 días)</small></h3>${li(dejo,p=>esc(p.k),'Nada relevante.')}<h3>Para ofrecerle <small>(llevan clientes con compras parecidas)</small></h3>${li(sug,([p])=>esc(p),'Sin sugerencias.')}</div></div>
   <h3>Sus compras <small>(${facturas.length} documentos)</small></h3><div class="sc scroll"><table><tr><th>Fecha</th><th>Documento</th><th>Valor</th><th>Lo atendió</th><th>Productos (unidades)</th></tr>${facturas.slice(0,200).map(x=>`<tr><td>${dlabel(x.f)}</td><td>${esc(x.doc)}</td><td>${money(x.n)}</td><td>${esc(x.v)}</td><td>${esc(x.p.join(', '))}</td></tr>`).join('')}</table></div></div>`;
@@ -1303,10 +1325,10 @@ function listaDe(d){
 }
 const ptier=(u,L)=>{const ok=[];L.forEach((p,i)=>{if(p>0){for(const x of [p,p/1.19,p/1.08,p/1.05]){if(Math.abs(u-x)<=Math.max(2,x*0.012)){ok.push(i+1);break}}}});return ok};
 function precios(){
-  const key=(INV?INV.name+INV.n:'')+'|'+M.rows.length+'|'+M.corte+'|'+LMAP.size;if(PRK===key&&PRR)return PRR;
+  const key=(INV?INV.name+INV.n:'')+'|'+M.rows.length+'|'+M.corte+'|'+LMAP.size+'|'+(UI.ar||'')+'|'+(UI.as||'');if(PRK===key&&PRR)return PRR;const own0=duenos();
   const T={1:0,2:0,3:0,4:0},lines=[],noInv=new Map(),cli=new Map(),vend=new Map(),sinU=[];let tot=0,sinMatch=0,sinProd=0,okN=0,vOk=0,vNo=0,vNoProd=0;
   for(const r of M.rows){
-    if(!(r.n>0)||!(r.q>0)||/^S\d/i.test(r.d))continue;               // sin devoluciones ni servicios (fletes, domicilios)
+    if(!(r.n>0)||!(r.q>0)||/^S\d/i.test(r.d)||!pasaFiltro(r,own0))continue;               // sin devoluciones ni servicios (fletes, domicilios)
     const u=r.u>0?r.u:r.n/r.q,L=listaDe(r.d);tot++;
     const v=vend.get(r.v)||{v:r.v,1:0,2:0,3:0,4:0,0:0,x:0};vend.set(r.v,v);
     if(!L){sinProd++;vNoProd+=r.n;v.x+=r.n;const k=r.d.replace(/\s+/g,' ').trim().slice(0,60);const z=noInv.get(k)||{d:k,n:0,c:0};z.n+=r.n;z.c++;noInv.set(k,z);continue}
@@ -1376,15 +1398,16 @@ const FG={anio:'Año',mes:'Mes',sem:'Semana',dia:'Día'};
 function serieCliente(c,g){
   const rs=c.rows.filter(r=>r.f<=M.corte),ag=(kf,lab,keys)=>{const m=new Map(keys.map(k=>[k,{lab:lab(k),n:0,q:0,docs:new Set()}]));
     rs.forEach(r=>{const x=m.get(kf(r.f));if(!x)return;x.n+=r.n;x.q+=r.q;if(r.n>0)x.docs.add((r.doc||'')+'#'+r.f)});
-    return [...m.entries()].map(([k,x])=>({lab:x.lab,full:fecha(k),n:Math.round(x.n),q:x.q,c:x.docs.size}))};
+    const out=[...m.entries()].map(([k,x])=>({lab:x.lab,full:fecha(k),n:Math.round(x.n),q:x.q,c:x.docs.size}));out.kf=kf;out.keys=keys;return out};
   const yr=f=>new Date(Math.round((f-25569)*864e5)).getUTCFullYear();
   if(g==='anio'){const y0=Math.min(...rs.map(r=>yr(r.f)),yr(M.corte)),y1=yr(M.corte);return ag(f=>yr(f),y=>String(y),Array.from({length:y1-y0+1},(_,i)=>y0+i))}
   const ok=UI.fo||0;
   if(g==='sem'){const ini=f=>{const n=Math.floor(f);return n-((new Date((n-25569)*864e5).getUTCDay()+6)%7)},w1=ini(M.corte)-7*26*ok;return ag(f=>ini(f),w=>'Sem '+dlabel(w),Array.from({length:26},(_,i)=>w1-7*(25-i)))}
   if(g==='dia'){const d1=Math.floor(M.corte)-45*ok;return ag(f=>Math.floor(f),d=>dlabel(d),Array.from({length:45},(_,i)=>d1-44+i))}
   const yS=UI.fy||yr(M.corte);
-  if(yS===yr(M.corte))return c.mm.map((m,i)=>({lab:MES[i],full:MES[i],n:m.n,q:m.q,c:m.c,mi:i}));
-  return ag(f=>ym(f),k=>MES[k%12],Array.from({length:12},(_,i)=>yS*12+i)).map((x,i)=>({...x,mi:i}));
+  const kM=Array.from({length:12},(_,i)=>yS*12+i);
+  if(yS===yr(M.corte)){const o=c.mm.map((m,i)=>({lab:MES[i],full:MES[i],n:m.n,q:m.q,c:m.c,mi:i}));o.kf=f=>ym(f);o.keys=kM;return o}
+  const o=ag(f=>ym(f),k=>MES[k%12],kM).map((x,i)=>({...x,mi:i}));o.kf=f=>ym(f);o.keys=kM;return o;
 }
 function graficasCliente(c){
   const g=UI.fg||'mes',ser=serieCliente(c,g);
@@ -1554,7 +1577,7 @@ function resumenDia(f,rs){
 function vDia(){
   if(!HS)return sinHist();
   if(limitado())return `<div class="card"><h3>🗓️ Buscar un día</h3><p>Esta consulta está disponible para Coordinación.</p></div>`;
-  const rs=todas(true),minF=rs.reduce((m,r)=>r.f<m?r.f:m,Infinity),f=Math.min(Math.max(UI.dia?sDeIso(UI.dia):M.corte,minF),M.corte),iso=isoDe(f),d=resumenDia(f,rs);
+  const own0=duenos(),rs=todas(true).filter(r=>pasaFiltro(r,own0)),minF=rs.reduce((m,r)=>r.f<m?r.f:m,Infinity),f=Math.min(Math.max(UI.dia?sDeIso(UI.dia):M.corte,minF),M.corte),iso=isoDe(f),d=resumenDia(f,rs);
   const sem=resumenDia(f-7,rs),an=resumenDia(serialMas(f,-1),rs),fw=new Date(Math.round((f-25569)*864e5)).getUTCDay();
   const grp=(arr,fk,top=10)=>{const m=new Map();for(const r of arr){if(r.n<=0)continue;const k=fk(r);m.set(k,(m.get(k)||0)+r.n)}return [...m].sort((a,b)=>b[1]-a[1]).slice(0,top)};
   const own=duenos(),todos=d.x.concat(d.y);
@@ -1649,6 +1672,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-cb],[data-
   if(t.dataset.cb)UI.cb=t.dataset.cb;if(t.dataset.cd)UI.cd=t.dataset.cd;if(t.dataset.cm)UI.cm=t.dataset.cm;render(true)});
 
 /* ========== productos más vendidos y de mayor rotación por punto ========== */
+const pasaFiltro=(r,own)=>{const o=r.k?{a:r.a,k:r.k}:own.get(r.v);return !((UI.ar&&o?.a!==UI.ar)||(UI.as&&o?.k!==UI.as))};
 function vProd(){
   if(!HS)return sinHist();
   const own=duenos(),cm=ym(M.corte),pp=UI.pp||'mes',met=UI.pm||'valor',pq=UI.pq||'';
@@ -1658,7 +1682,7 @@ function vProd(){
   const [d0,d1]=per.r,g=new Map(),totP=new Map();
   for(const r of todas()){
     if(r.f<d0||r.f>d1)continue;const o=r.k?{a:r.a}:own.get(r.v),p=o?o.a:'Sin área actual';
-    if(p==='Subdistribución'||/domicilio/i.test(r.d))continue;
+    if(p==='Subdistribución'||/domicilio/i.test(r.d)||!pasaFiltro(r,own))continue;
     const code=(String(r.d).match(/^[A-Za-z]{1,3}\d+/)||[r.d])[0].toUpperCase(),key=p+'|'+code;
     let x=g.get(key);if(!x)g.set(key,x={p,code,d:r.d,n:0,q:0,docs:new Set(),dias:new Set()});
     x.n+=r.n;x.q+=r.q;if(r.n>0){x.docs.add(r.doc);x.dias.add(r.f)}totP.set(p,(totP.get(p)||0)+r.n)}
@@ -1694,7 +1718,7 @@ function bpDatos(){
   const rs=[];
   for(const r of todas()){
     if(r.f<d0||r.f>d1)continue;const o=r.k?{a:r.a}:own.get(r.v),p=o?o.a:'Sin área actual';
-    if(p==='Subdistribución')continue;
+    if(p==='Subdistribución'||!pasaFiltro(r,own))continue;
     const h=sinAc(r.d);if(!w.every(x=>h.includes(x)))continue;
     rs.push({...r,p})}
   return {rs,d0,d1};
@@ -1873,7 +1897,7 @@ function vAnios(){
   const cut=S.modo==='ytd'?`del 01/01 al ${String(cd).padStart(2,'0')}/${String(cm+1).padStart(2,'0')}`:'año completo';
   const per=(S.mes>=0?MESX[S.mes]+' · ':'')+cut;
   const sel=(k,lab,opts)=>`<label>${lab}<select data-an="${k}">${opts.map(([v,t])=>`<option value="${v}" ${String(S[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  const ctl=`<div class="card anctl" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${sel('A','Año base',ys.slice(0,-1).map(y=>[y,y]))}${sel('B','Comparar con',ys.filter(y=>y>S.A).map(y=>[y,y]))}${sel('modo','Período',[['ytd','Hasta la misma fecha ('+String(cd).padStart(2,'0')+'/'+String(cm+1).padStart(2,'0')+')'],['full','Año completo']])}${sel('mes','Mes',[[-1,'Todo el período'],...MESX.map((m,i)=>[i,m])])}${sel('med','Medida (gráficos)',Object.entries(MEDN))}</div>`;
+  const ctl=`<div class="card anctl np" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${sel('A','Año base',ys.slice(0,-1).map(y=>[y,y]))}${sel('B','Comparar con',ys.filter(y=>y>S.A).map(y=>[y,y]))}${sel('modo','Período',[['ytd','Hasta la misma fecha ('+String(cd).padStart(2,'0')+'/'+String(cm+1).padStart(2,'0')+')'],['full','Año completo']])}${sel('mes','Mes',[[-1,'Todo el período'],...MESX.map((m,i)=>[i,m])])}${sel('med','Medida (gráficos)',Object.entries(MEDN))}<button data-anxl-all="1" title="Excel con todas las secciones y los filtros activos">⬇ Informe completo en Excel</button><button data-anpdf="1">🖨 PDF</button></div>`;
   const SECS=[['res','🧭 Resumen'],['des','🔬 Desglose detallado'],['mes','📅 Meses y tendencia'],['are','🏢 Áreas y asesores'],['cli','👥 Clientes'],['pro','📦 Productos'],['rit','⏱ Ritmo de ventas'],['est','🌦 Estacionalidad']];
   const nav=`<div class="pills" style="margin:8px 0">${SECS.map(([k,t])=>`<button class="${S.sec===k?'on':''}" data-ansec="${k}">${t}</button>`).join('')}</div>`;
   const ctx={S,D,AG,A,B,a,b,col,per,ys};
@@ -1994,7 +2018,7 @@ function anEst({D,AG,A,B,col,ys,S}){
   return `<div class="card"><h3>Mapa de calor de meses · ${MEDN[med]}</h3>${H}</div><div class="grid2"><div class="card"><h3>Índice estacional</h3>${IX}</div><div class="card"><h3>Meses más fuertes y más flojos</h3>${anTabla(['Posición','Mes','Índice'],[...ord.slice(0,3).map((o,k)=>anFila(['🔝 '+(k+1),MESX[o.i],(o.v*100).toFixed(0)])),...ord.slice(-3).reverse().map((o,k)=>anFila(['🔻 '+(k+1),MESX[o.i],(o.v*100).toFixed(0)]))])}</div></div>`;
 }
 document.addEventListener('change',e=>{if(e.target.dataset?.anasig&&e.target.value){const m=store.get('asigHist',{});m[e.target.dataset.anasig]=e.target.value;store.set('asigHist',m);render(true);return}const k=e.target.dataset?.an;if(!k)return;const v=e.target.value;UI.an=UI.an||{};UI.an[k]=['A','B','mes'].includes(k)?+v:v;if(k==='B'&&UI.an.A>=UI.an.B)UI.an.A=null;render(true)});
-document.addEventListener('click',e=>{const s=e.target.closest('[data-ansec]');if(s){UI.an=UI.an||{};UI.an.sec=s.dataset.ansec;render(true);return}const dr=e.target.closest('[data-andr]');if(dr){e.preventDefault();const [d,...kk]=dr.dataset.andr.split('|');UI.an=UI.an||{};UI.an[{are:'fa',ase:'fv',pro:'fp',cli:'fc'}[d]]=kk.join('|');UI.an.sec='des';render(true);scrollTo(0,0);return}const cl=e.target.closest('[data-anclr]');if(cl){UI.an=UI.an||{};if(cl.dataset.anclr==='all')UI.an.fa=UI.an.fv=UI.an.fp=UI.an.fc='';else UI.an[cl.dataset.anclr]='';render(true);return}const xl=e.target.closest('[data-anxl]');if(xl&&window.ANX){xlsx(window.ANX.n,window.ANX.r,'Comparativo');return}const m=e.target.closest('[data-anmes]');if(m){UI.an=UI.an||{};UI.an.mes=+m.dataset.anmes;if(UI.tab==='anios')render(true)}});
+document.addEventListener('click',e=>{const s=e.target.closest('[data-ansec]');if(s){UI.an=UI.an||{};UI.an.sec=s.dataset.ansec;render(true);return}const fx=e.target.closest('[data-fxl],[data-fpdf]');if(fx){const c=clientes().find(x=>x.k===UI.cli);if(c){if(fx.dataset.fxl)excelFicha(c);else window.print()}return}const dr=e.target.closest('[data-andr]');if(dr){e.preventDefault();const [d,...kk]=dr.dataset.andr.split('|');UI.an=UI.an||{};UI.an[{are:'fa',ase:'fv',pro:'fp',cli:'fc'}[d]]=kk.join('|');UI.an.sec='des';render(true);scrollTo(0,0);return}const cl=e.target.closest('[data-anclr]');if(cl){UI.an=UI.an||{};if(cl.dataset.anclr==='all')UI.an.fa=UI.an.fv=UI.an.fp=UI.an.fc='';else UI.an[cl.dataset.anclr]='';render(true);return}if(e.target.closest('[data-anxl-all]')){excelComparativo();return}if(e.target.closest('[data-anpdf]')){window.print();return}const xl=e.target.closest('[data-anxl]');if(xl&&window.ANX){xlsx(window.ANX.n,window.ANX.r,'Comparativo');return}const m=e.target.closest('[data-anmes]');if(m){UI.an=UI.an||{};UI.an.mes=+m.dataset.anmes;if(UI.tab==='anios')render(true)}});
 document.addEventListener('input',e=>{if(e.target.id==='ancli'){const r=$('#ancres');if(r)r.innerHTML=anBuscaCli(e.target.value,anData(),UI.an)}if(e.target.id==='anpro'){const r=$('#anpres');if(r)r.innerHTML=anBuscaPro(e.target.value,anData())}});
 
 /* ========== top clientes: del mejor al peor, con la escala de tiempo móvil ========== */
@@ -2878,41 +2902,76 @@ arrancar();
 document.getElementById('pjOut').addEventListener('click',()=>document.getElementById('salir').click());
 
 
-/* v74: desglose detallado del comparativo anual */
-function anDes({D,S,A,B,col}){
-  const dim=S.dim||'are',vista=S.dv||'cmp',ord=S.dord||'b';
-  const DIM={are:['Punto de venta',r=>r.a,r=>r.a],ase:['Asesor',r=>r.v,r=>r.v],cli:['Cliente',r=>r.ck,r=>nomLimpio(r.t)],pro:['Producto',r=>r.cod,r=>nomP(r.d)],sem:['Día de la semana',r=>r.wd,r=>DSEM[r.wd]],mes:['Mes',r=>r.mo,r=>MESX[r.mo]],ter:['Tercio del mes',r=>r.dd<=10?0:r.dd<=20?1:2,r=>['Días 1–10','Días 11–20','Días 21–fin'][r.dd<=10?0:r.dd<=20?1:2]]};
-  const [dn,kf,lf]=DIM[dim],mp=new Map();
+/* v74/v77: desglose detallado del comparativo anual */
+const ANDIM={are:['Punto de venta',r=>r.a,r=>r.a],ase:['Asesor',r=>r.v,r=>r.v],cli:['Cliente',r=>r.ck,r=>nomLimpio(r.t)],pro:['Producto',r=>r.cod,r=>nomP(r.d)],sem:['Día de la semana',r=>r.wd,r=>DSEM[r.wd]],mes:['Mes',r=>r.mo,r=>MESX[r.mo]],ter:['Tercio del mes',r=>r.dd<=10?0:r.dd<=20?1:2,r=>['Días 1–10','Días 11–20','Días 21–fin'][r.dd<=10?0:r.dd<=20?1:2]]};
+function anDesMap(D,S,A,B,dim){
+  const [dn,kf,lf]=ANDIM[dim],mp=new Map(),z=()=>({n:0,q:0,docs:new Set(),cli:new Set(),mN:Array(12).fill(0)});
   for(const r of D.recs){if(r.y!==A&&r.y!==B)continue;
     if(S.modo==='ytd'&&(r.mo>D.cm||(r.mo===D.cm&&r.dd>D.cd)))continue;if(S.mes>=0&&r.mo!==S.mes)continue;
     if((S.fa&&r.a!==S.fa)||(S.fv&&r.v!==S.fv)||(S.fp&&r.cod!==S.fp)||(S.fc&&r.ck!==S.fc))continue;
     if(dim==='cli'&&!r.ck)continue;const k=kf(r);let o=mp.get(k);
-    if(!o)mp.set(k,o={k,l:lf(r),A:{n:0,q:0,docs:new Set(),cli:new Set(),mN:Array(12).fill(0)},B:{n:0,q:0,docs:new Set(),cli:new Set(),mN:Array(12).fill(0)}});
+    if(!o)mp.set(k,o={k,l:lf(r),A:z(),B:z()});
     const g=r.y===A?o.A:o.B;g.n+=r.n;g.q+=r.q;if(r.doc)g.docs.add(r.doc);if(r.ck)g.cli.add(r.ck);g.mN[r.mo]+=r.n}
-  let L=[...mp.values()].map(o=>({...o,d:o.B.n-o.A.n}));
+  return {dn,L:[...mp.values()].map(o=>({...o,d:o.B.n-o.A.n}))};
+}
+const anMA=g=>g.mN.filter(v=>v>0).length;
+function anCmpCab(A,B,dn){return [dn,'Venta '+A,'Venta '+B,'Cambio $','Cambio %','Part. '+A,'Part. '+B,'Facturas '+A,'Facturas '+B,'Ticket '+A,'Ticket '+B,'Clientes '+A,'Clientes '+B,'Unid. '+A,'Unid. '+B,'Meses con venta '+A,'Meses con venta '+B,'Estado']}
+function anCmpFila(o,tA,tB){return [o.l,Math.round(o.A.n),Math.round(o.B.n),Math.round(o.d),o.A.n>0?+(o.B.n/o.A.n-1).toFixed(4):'',tA?+(o.A.n/tA).toFixed(4):'',tB?+(o.B.n/tB).toFixed(4):'',o.A.docs.size,o.B.docs.size,o.A.docs.size?Math.round(o.A.n/o.A.docs.size):'',o.B.docs.size?Math.round(o.B.n/o.B.docs.size):'',o.A.cli.size,o.B.cli.size,Math.round(o.A.q),Math.round(o.B.q),anMA(o.A),anMA(o.B),o.A.n>0&&o.B.n<=0?'Dejó de vender':o.A.n<=0&&o.B.n>0?'Nuevo':o.d>=0?'Creció':'Bajó']}
+function anDes({D,S,A,B,col}){
+  const dim=S.dim||'are',vista=S.dv||'cmp',ord=S.dord||'b',{dn,L}=anDesMap(D,S,A,B,dim);
   L.sort(ord==='d'?(x,y)=>y.d-x.d:ord==='dn'?(x,y)=>x.d-y.d:ord==='a'?(x,y)=>y.A.n-x.A.n:ord==='n'?(x,y)=>String(x.l).localeCompare(String(y.l)):(x,y)=>y.B.n-x.B.n);
-  if(dim==='sem')L.sort((x,y)=>x.k-y.k);if(dim==='mes'||dim==='ter')L.sort((x,y)=>x.k-y.k);
-  const tA=sum(L,o=>o.A.n)||1,tB=sum(L,o=>o.B.n)||1,mx=Math.max(...L.map(o=>Math.abs(o.d)),1),MAXF=300;
+  if(dim==='sem'||dim==='mes'||dim==='ter')L.sort((x,y)=>x.k-y.k);
+  const sA=sum(L,o=>o.A.n),sB=sum(L,o=>o.B.n),tA=sA||1,tB=sB||1,mx=Math.max(...L.map(o=>Math.abs(o.d)),1),MAXF=300;
   const lab=o=>{const t=esc(o.l);return ['are','ase','pro','cli'].includes(dim)?`<a href="#" data-andr="${dim}|${esc(o.k)}" title="Filtrar todo el informe por este valor">${t}</a>${dim==='cli'?` <a href="#" data-cli="${esc(o.k)}" title="Abrir la ficha del cliente">👤</a>`:''}`:t};
-  const ma=g=>g.mN.filter(v=>v>0).length;
   let cab,filas,xr;
   if(vista==='cmp'){
-    cab=[DIM[dim][0],'Venta '+A,'Venta '+B,'Cambio $','Cambio %','Aporte al cambio','Part. '+A,'Part. '+B,'Facturas '+A,'Facturas '+B,'Ticket '+A,'Ticket '+B,'Clientes '+A,'Clientes '+B,'Unid. '+A,'Unid. '+B,'Meses con venta '+A,'Meses con venta '+B,'Estado'];
-    const row=(o,h)=>[h(o),o.A.n,o.B.n,o.d,vr(o.B.n,o.A.n),null,o.A.n/tA,o.B.n/tB,o.A.docs.size,o.B.docs.size,o.A.docs.size?o.A.n/o.A.docs.size:0,o.B.docs.size?o.B.n/o.B.docs.size:0,o.A.cli.size,o.B.cli.size,o.A.q,o.B.q,ma(o.A),ma(o.B),o.A.n>0&&o.B.n<=0?'Dejó de vender':o.A.n<=0&&o.B.n>0?'Nuevo':o.d>=0?'Creció':'Bajó'];
-    xr=L.map(o=>row(o,x=>x.l));
-    filas=L.slice(0,MAXF).map(o=>{const r=row(o,lab);return anFila([r[0],money(r[1]),money(r[2]),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(r[4]),anMini(o.d,mx,o.d>=0?'#1baf7a':'#d03b3b'),pct(r[6]),pct(r[7]),nf(r[8]),nf(r[9]),r[8]?short(r[10]):'—',r[9]?short(r[11]):'—',nf(r[12]),nf(r[13]),nf(r[14]),nf(r[15]),r[16],r[17],r[18]])});
-    filas.push(anFila(['<b>Total</b>',money(sum(L,o=>o.A.n)),money(sum(L,o=>o.B.n)),(sum(L,o=>o.d)>=0?'+':'−')+short(Math.abs(sum(L,o=>o.d))),flecha(vr(tB,tA)),'','','','','','','','','','','','','','']));
+    cab=[...anCmpCab(A,B,dn).slice(0,5),'Aporte al cambio',...anCmpCab(A,B,dn).slice(5)];
+    xr=[anCmpCab(A,B,dn),...L.map(o=>anCmpFila(o,sA,sB))].slice(0);
+    filas=L.slice(0,MAXF).map(o=>anFila([lab(o),money(o.A.n),money(o.B.n),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(vr(o.B.n,o.A.n)),anMini(o.d,mx,o.d>=0?'#1baf7a':'#d03b3b'),pct(o.A.n/tA),pct(o.B.n/tB),nf(o.A.docs.size),nf(o.B.docs.size),o.A.docs.size?short(o.A.n/o.A.docs.size):'—',o.B.docs.size?short(o.B.n/o.B.docs.size):'—',nf(o.A.cli.size),nf(o.B.cli.size),nf(o.A.q),nf(o.B.q),anMA(o.A),anMA(o.B),o.A.n>0&&o.B.n<=0?'Dejó de vender':o.A.n<=0&&o.B.n>0?'Nuevo':o.d>=0?'Creció':'Bajó']));
+    filas.push(anFila(['<b>Total</b>',money(sA),money(sB),(sB-sA>=0?'+':'−')+short(Math.abs(sB-sA)),flecha(vr(sB,sA)),'','','','','','','','','','','','','','']));
   }else{
     const sel=vista==='mA'?'A':vista==='mB'?'B':null;
-    cab=[DIM[dim][0],...MES,'Total'];
+    cab=[dn,...MES,'Total'];
     const val=(o,i)=>sel?o[sel].mN[i]:o.B.mN[i]-o.A.mN[i];
-    xr=L.map(o=>[o.l,...MES.map((m,i)=>val(o,i)),sum(MES,(m,i)=>val(o,i))]);
+    xr=[cab,...L.map(o=>[o.l,...MES.map((m,i)=>Math.round(val(o,i))),Math.round(sum(MES,(m,i)=>val(o,i)))])];
     filas=L.slice(0,MAXF).map(o=>anFila([lab(o),...MES.map((m,i)=>{const v=val(o,i);return v?(sel?short(v):`<span class="${v>=0?'up':'down'}">${v>=0?'+':'−'}${short(Math.abs(v))}</span>`):'—'}),`<b>${sel?short(o[sel].n):(o.d>=0?'+':'−')+short(Math.abs(o.d))}</b>`]));
     const tot=MES.map((m,i)=>sum(L,o=>val(o,i)));filas.push(anFila(['<b>Total</b>',...tot.map(v=>sel?short(v):(v>=0?'+':'−')+short(Math.abs(v))),'']));
   }
-  window.ANX={n:`comparativo-${A}-vs-${B}-${dn.toLowerCase().replace(/\s+/g,'-')}.xlsx`,r:[cab,...xr]};
+  window.ANX={n:`comparativo-${A}-vs-${B}-${dn.toLowerCase().replace(/\s+/g,'-')}.xlsx`,r:xr};
   const so=(k,l,o)=>`<label>${l}<select data-an="${k}">${o.map(([v,t])=>`<option value="${v}" ${String(S[k]??o[0][0])===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  const ctl=`<div class="card anctl" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${so('dim','Desglosar por',Object.entries(DIM).map(([k,v])=>[k,v[0]]))}${so('dv','Vista',[['cmp','Comparativo '+A+' contra '+B],['mA','Mes a mes '+A],['mB','Mes a mes '+B],['dif','Diferencia mes a mes ('+B+' − '+A+')']])}${so('dord','Ordenar por',[['b','Venta '+B],['a','Venta '+A],['d','Mayor crecimiento $'],['dn','Mayor caída $'],['n','Nombre']])}<button data-anxl="1">⬇ Descargar en Excel</button></div>`;
-  const res=`<div class="kpis">${kpi('Venta '+A,short(tA===1&&!L.length?0:sum(L,o=>o.A.n)),'')}${kpi('Venta '+B,short(sum(L,o=>o.B.n)),'')}${kpi('Cambio',(sum(L,o=>o.d)>=0?'+':'−')+short(Math.abs(sum(L,o=>o.d))),vr(sum(L,o=>o.B.n),sum(L,o=>o.A.n))==null?'':pct(vr(sum(L,o=>o.B.n),sum(L,o=>o.A.n))),sum(L,o=>o.d)>=0?'g':'r')}${kpi(dn+'s',nf(L.length),L.filter(o=>o.A.n<=0&&o.B.n>0).length+' nuevos · '+L.filter(o=>o.A.n>0&&o.B.n<=0).length+' sin venta en '+B)}</div>`;
+  const ctl=`<div class="card anctl np" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${so('dim','Desglosar por',Object.entries(ANDIM).map(([k,v])=>[k,v[0]]))}${so('dv','Vista',[['cmp','Comparativo '+A+' contra '+B],['mA','Mes a mes '+A],['mB','Mes a mes '+B],['dif','Diferencia mes a mes ('+B+' − '+A+')']])}${so('dord','Ordenar por',[['b','Venta '+B],['a','Venta '+A],['d','Mayor crecimiento $'],['dn','Mayor caída $'],['n','Nombre']])}<button data-anxl="1">⬇ Esta tabla en Excel</button></div>`;
+  const res=`<div class="kpis">${kpi('Venta '+A,short(sA),'')}${kpi('Venta '+B,short(sB),'')}${kpi('Cambio',(sB-sA>=0?'+':'−')+short(Math.abs(sB-sA)),vr(sB,sA)==null?'':pct(vr(sB,sA)),sB-sA>=0?'g':'r')}${kpi(dn+'s',nf(L.length),L.filter(o=>o.A.n<=0&&o.B.n>0).length+' nuevos · '+L.filter(o=>o.A.n>0&&o.B.n<=0).length+' sin venta en '+B)}</div>`;
   return `${ctl}${res}<div class="card"><h3>${dn}: ${A} contra ${B}</h3>${anTabla(cab,filas,L.length>MAXF?`<p class="nota">Se muestran los primeros ${MAXF} de ${nf(L.length)}; el Excel trae todos.</p>`:'<p class="nota">Toque un nombre para filtrar todo el informe por ese valor (aparece arriba en «Filtros activos»); luego cambie «Desglosar por» para ir más a fondo: por ejemplo un asesor → sus clientes → sus productos.</p>')}</div>`;
+}
+/* Excel completo del comparativo anual: todas las secciones con los filtros activos */
+function excelComparativo(){
+  const D=anData(),S=UI.an||{},ys=D.ys,B=S.B??ys[ys.length-1],A=S.A??ys[Math.max(ys.indexOf(B)-1,0)],AG=anAgg(D,{...S,A,B}),a=AG[A],b=AG[B];
+  const fl=[S.fa&&'Punto: '+S.fa,S.fv&&'Asesor: '+S.fv,S.fp&&'Producto: '+S.fp,S.fc&&'Cliente: '+S.fc,UI.ar&&'Área (filtro general): '+UI.ar,UI.as&&'Línea (filtro general): '+UI.as].filter(Boolean).join(' | ')||'Sin filtros';
+  const per=(S.mes>=0?MESX[S.mes]+' · ':'')+(S.modo==='ytd'?'hasta la misma fecha ('+String(D.cd).padStart(2,'0')+'/'+String(D.cm+1).padStart(2,'0')+')':'año completo');
+  const ind=[['Indicador',A,B,'Cambio $','Cambio %'],...[['Venta neta',g=>g.n],['Unidades',g=>g.q],['Facturas',g=>g.docs.size],['Clientes activos',g=>g.cli.size],['Ticket por factura',g=>g.docs.size?g.n/g.docs.size:0],['Días con venta',g=>g.dias.size]].map(([l,f])=>[l,Math.round(f(a)),Math.round(f(b)),Math.round(f(b)-f(a)),f(a)>0?+(f(b)/f(a)-1).toFixed(4):''])];
+  const mes=[['Mes','Venta '+A,'Venta '+B,'Cambio $','Cambio %','Unidades '+A,'Unidades '+B,'Facturas '+A,'Facturas '+B,'Clientes '+A,'Clientes '+B],...MESX.map((m,i)=>[m,Math.round(a.mN[i]),Math.round(b.mN[i]),Math.round(b.mN[i]-a.mN[i]),a.mN[i]>0?+(b.mN[i]/a.mN[i]-1).toFixed(4):'',Math.round(a.mQ[i]),Math.round(b.mQ[i]),a.mD[i].size,b.mD[i].size,a.mC[i].size,b.mC[i].size])];
+  const hojas=[{hoja:'Resumen',rows:[['Comparativo anual',A+' contra '+B],['Período',per],['Filtros',fl],['Generado',fecha(Math.floor(M.corte))+' (corte de datos)'],[],...ind]},{hoja:'Meses',rows:mes}];
+  for(const [k,v] of Object.entries(ANDIM)){const {dn,L}=anDesMap(D,{...S,A,B},A,B,k);L.sort((x,y)=>y.B.n-x.B.n);if(k==='sem'||k==='mes'||k==='ter')L.sort((x,y)=>x.k-y.k);const sA=sum(L,o=>o.A.n),sB=sum(L,o=>o.B.n);
+    hojas.push({hoja:'Por '+dn.toLowerCase(),rows:[anCmpCab(A,B,dn),...L.map(o=>anCmpFila(o,sA,sB))]});
+    if(['are','ase','cli','pro'].includes(k))hojas.push({hoja:'Mes a mes '+dn.toLowerCase().slice(0,14),rows:[[dn,...MES.map(m=>m+' '+A),...MES.map(m=>m+' '+B)],...L.map(o=>[o.l,...o.A.mN.map(Math.round),...o.B.mN.map(Math.round)])]})}
+  xlsxMulti(`comparativo-anual-${A}-vs-${B}-completo.xlsx`,hojas);
+}
+
+/* v77: informe completo de la ficha del cliente en Excel (varias hojas) */
+function xlsxMulti(name,hojas){
+  const wb=XLSX.utils.book_new();
+  hojas.forEach(({hoja,rows})=>{if(!rows||!rows.length)return;const ws=XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(42,Math.max(String(h??'').length+2,...rows.slice(1,300).map(r=>String(r[i]??'').length+1)))}));
+    if(rows.length>1&&rows[0].length>1)ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:rows[0].length-1}})};
+    XLSX.utils.book_append_sheet(wb,ws,String(hoja).replace(/[\\\/\?\*\[\]:]/g,'').slice(0,31))});
+  XLSX.writeFile(wb,name);
+}
+function excelFicha(c){
+  const V=ventanaFicha(c),x=ctc(c)||{},ser=serieCliente(c,V.g),MP=matrizProductos(c,V,0),nm=String(c.t).replace(/^\d+\s*/,'');
+  const docs=new Set(V.rs.filter(r=>r.n>0).map(r=>(r.doc||'')+'#'+r.f)),tot=sum(V.rs,r=>r.n);
+  const res=[['Dato','Valor'],['Cliente',nm],['Identificación',String(c.k)],['Estado',c.est],['Teléfono',telsTxt(x)],['Dirección',x.dir&&x.dir!=='0'?x.dir:''],['Ciudad',x.ciu||''],['Asesor que lo atendió',c.v],['Área actual',c.area||''],['Primera compra',fecha(c.primera)],['Última compra',fecha(c.ult)],['Días sin comprar',c.rec],['Compra cada (días)',c.ciclo?Math.round(c.ciclo):''],['Período del informe',V.txt],['Comprado en el período',Math.round(tot)],['Compras en el período',docs.size],['Ticket promedio',docs.size?Math.round(tot/docs.size):''],...Object.entries(c.pa).sort().map(([y,v])=>['Comprado en '+y,Math.round(v)])];
+  const per=[[FG[V.g],'Comprado','Compras','Unidades','Ticket'],...ser.map(m=>[m.full||m.lab,m.n,m.c,Math.round(m.q),m.c?Math.round(m.n/m.c):''])];
+  const prod=[['Producto',...MP.cols.map(i=>MP.labs[i]),'Unidades período','Valor período'],...MP.L.map(o=>[o.p,...MP.cols.map(i=>o.v[i]||''),Math.round(o.q),Math.round(o.n)])];
+  const lin=[['Fecha','Documento','Vendedor','Producto','Cantidad','Valor neto'],...V.rs.slice().sort((a,b)=>b.f-a.f).map(r=>[fecha(Math.floor(r.f)),r.doc||'',r.v||'',r.d,r.q,Math.round(r.n)])];
+  xlsxMulti('cliente-'+nm.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g,'-').slice(0,40)+'.xlsx',[{hoja:'Resumen',rows:res},{hoja:'Por período',rows:per},{hoja:'Productos por período',rows:prod},{hoja:'Líneas de compra',rows:lin}]);
 }
