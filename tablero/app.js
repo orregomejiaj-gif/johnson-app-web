@@ -262,7 +262,7 @@ function excelRot(){const D=rotData();
    {hoja:'Por área',rows:[['Área','Activos hoy','Inactivos','Total',...D.ys.map(y=>'Vendían '+y),...D.ys.map(y=>'Salieron '+y)],...D.areas.map(r=>[r.a,r.act,r.ina,r.tot,...r.ven,...r.sal])]},
    {hoja:'Vendedores',rows:[['Vendedor','Área','Estado','Primera venta','Última venta','Días sin vender','Meses con ventas',...D.ys.map(y=>'Venta '+y),'En Empleados','Cargo'],...D.lista.sort((a,b)=>b.f1-a.f1).map(o=>[o.v,o.a,o.act?'Activo':'Inactivo',fecha(o.f0),fecha(o.f1),o.dias,o.meses,...D.ys.map(y=>Math.round(o.y[y]||0)),o.emp,o.cargo])]}])}
 document.addEventListener('click',e=>{if(e.target.closest('[data-rotxl]')&&HS)excelRot()});
-document.addEventListener('change',e=>{if(e.target.dataset?.rot!==undefined){UI.rot=e.target.value;render(true)}});
+document.addEventListener('change',e=>{if(e.target.dataset?.pfxm){const m=store.get('pfxMap',{});m[e.target.dataset.pfxm]=e.target.value;store.set('pfxMap',m);render(true);return}if(e.target.dataset?.rot!==undefined){UI.rot=e.target.value;render(true)}});
 function vAsesores(){
   const m=model();
   const ls=m.lineas.filter(l=>(!UI.ar||l.p===UI.ar)&&(!UI.as||l.key===UI.as)&&(!UI.estado||l.est[0]===UI.estado)).sort((a,b)=>(a.pp||0)-(b.pp||0));
@@ -1902,12 +1902,20 @@ function areaVend(v,AH,o){
   const e=empMap().get(tokKey(v));
   return (M.asig&&M.asig.get(v))||(AH&&AH[v])||(e&&e.area&&areaPunto(e.area))||o?.a||'Sin punto asignado';
 }
+/* v79 · Medición por prefijo de facturación y cruce de devoluciones/notas con su factura de origen */
+var PMODE='ase';
+const PFX_PUNTOS=['Placa Centro','Peletería','Logística y Externos','Artesano','Sin clasificar'];
+const PFXD={'FV FEM':'Placa Centro','FV POSM':'Placa Centro','FV FEP':'Peletería','FV POSP':'Peletería','FV FED':'Logística y Externos','FV POSD':'Logística y Externos','FV ART':'Artesano','DMC PNC':'Placa Centro','DMC DART':'Artesano','NCCL PNCA':'Placa Centro'};
+const pfxDe=d=>String(d||'').trim().replace(/\s*\d+$/,'').trim()||'(sin prefijo)';
+const pfxMapa=()=>({...PFXD,...store.get('pfxMap',{})});
 function anData(){
-  const AH=store.get('asigHist',{}),own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||'',JSON.stringify(AH),EMPL?EMPL.length:0].join('|');
+  const AH=store.get('asigHist',{}),own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||'',JSON.stringify(AH),EMPL?EMPL.length:0,JSON.stringify(store.get('pfxMap',{}))].join('|');
   if(_AN&&_AN.key===key)return _AN;
-  const cd=cdia(M.corte),recs=[];
+  const cd=cdia(M.corte),recs=[],PM=pfxMapa(),ix1=new Map(),ix2=new Map(),push=(m,k,v)=>{let a=m.get(k);if(!a)m.set(k,a=[]);a.push(v)},uni=r=>Math.round(Math.abs((r.n||0)/(r.q||1)));
+  for(const r of todas(true)){const pf=pfxDe(r.doc);if(!/^FV/.test(pf)||(r.q||0)<=0||(r.n||0)<=0)continue;const k=String(r.t)+'|'+String(r.d);push(ix1,k+'|'+r.q+'|'+uni(r),{f:r.f,pf});push(ix2,k,{f:r.f,pf})}
+  const ult=(a,f)=>{let b=null;if(a)for(const x of a)if(x.f<=f&&(!b||x.f>b.f))b=x;return b};
   for(const r of todas(true)){const o=own.get(r.v);if(UI.ar&&o?.a!==UI.ar)continue;if(UI.as&&o?.k!==UI.as)continue;
-    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:areaVend(r.v,AH,o),t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
+    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:areaVend(r.v,AH,o),...(()=>{const pf=pfxDe(r.doc),fac=/^FV/.test(pf)&&(r.q||0)>0&&(r.n||0)>0;if(fac)return {pf,ap:PM[pf]||'Sin clasificar',st:'Factura'};const k=String(r.t)+'|'+String(r.d),ex=ult(ix1.get(k+'|'+Math.abs(r.q||0)+'|'+uni(r)),r.f);if(ex&&!anon(r.t))return {pf,ap:PM[ex.pf]||'Sin clasificar',st:'Exacta',org:ex.pf};if(PM[pf])return {pf,ap:PM[pf],st:'Por su prefijo'};const pr=anon(r.t)?null:ult(ix2.get(k),r.f);if(pr)return {pf,ap:PM[pr.pf]||'Sin clasificar',st:'Probable',org:pr.pf};if(ex)return {pf,ap:PM[ex.pf]||'Sin clasificar',st:'Probable',org:ex.pf};return {pf,ap:'Sin origen',st:'Sin origen'}})(),t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
   const ys=[...new Set(recs.map(r=>r.y))].sort();
   return _AN={key,recs,ys,cm:cd.mo,cd:cd.dd,ya:cd.y};
 }
@@ -1916,12 +1924,12 @@ function anAgg(D,S){
   for(const y of D.ys)out[y]={n:0,q:0,docs:new Set(),cli:new Map(),area:new Map(),ven:new Map(),pro:new Map(),mN:Array(12).fill(0),mQ:Array(12).fill(0),mD:Array.from({length:12},()=>new Set()),mC:Array.from({length:12},()=>new Set()),wd:Array(7).fill(0),wdD:Array.from({length:7},()=>new Set()),ter:[0,0,0],dias:new Map(),ult:new Map()};
   for(const r of D.recs){
     if(S.modo==='ytd'&&(r.mo>D.cm||(r.mo===D.cm&&r.dd>D.cd)))continue;
-    if((S.fa&&r.a!==S.fa)||(S.fv&&r.v!==S.fv)||(S.fp&&r.cod!==S.fp)||(S.fc&&r.ck!==S.fc))continue;
+    const ra=S.pm==='pre'?r.ap:r.a;if((S.fa&&ra!==S.fa)||(S.fv&&r.v!==S.fv)||(S.fp&&r.cod!==S.fp)||(S.fc&&r.ck!==S.fc))continue;
     const g=out[r.y],an=anon(r.t),k=an?null:cid(r.t);
     g.mN[r.mo]+=r.n;g.mQ[r.mo]+=r.q;if(r.doc)g.mD[r.mo].add(r.doc);if(k)g.mC[r.mo].add(k);
     if(S.mes>=0&&r.mo!==S.mes)continue;
     g.n+=r.n;g.q+=r.q;if(r.doc)g.docs.add(r.doc);
-    g.area.set(r.a,(g.area.get(r.a)||0)+r.n);g.ven.set(r.v,(g.ven.get(r.v)||0)+r.n);
+    g.area.set(ra,(g.area.get(ra)||0)+r.n);g.ven.set(r.v,(g.ven.get(r.v)||0)+r.n);
     g.wd[r.wd]+=r.n;g.wdD[r.wd].add(r.f);g.ter[r.dd<=10?0:r.dd<=20?1:2]+=r.n;g.dias.set(r.f,(g.dias.get(r.f)||0)+r.n);
     let p=g.pro.get(r.cod);if(!p)g.pro.set(r.cod,p={n:0,q:0,nom:r.d});p.n+=r.n;p.q+=r.q;
     if(k){let c=g.cli.get(k);if(!c)g.cli.set(k,c={t:r.t,n:0,f:0});c.n+=r.n;if(r.f>c.f)c.f=r.f}}
@@ -1943,7 +1951,7 @@ function anTabla(cab,filas,extra=''){return `<div class="sc"><table class="mx"><
 const anFila=c=>`<tr>${c.map((x,i)=>`<td${i?'':' style="text-align:left"'}>${x}</td>`).join('')}</tr>`;
 function vAnios(){
   if(!HS)return sinHist();
-  const S=UI.an=Object.assign({sec:'res',med:'n',modo:'ytd',mes:-1},UI.an||{});
+  const S=UI.an=Object.assign({sec:'res',med:'n',modo:'ytd',mes:-1,pm:'ase'},UI.an||{});PMODE=S.pm;
   const hojas=(HS.hojas||[]).map(h=>`<span class="b ${h.n?'g':'y'}">${esc(h.name)}: ${h.n?nf(h.n)+' líneas':h.mal?'sin las columnas esperadas':h.rep?'repetida (ya estaba en otro archivo)':'vacía'}</span>`).join(' ');
   const cab=`<details class="cmp"><summary>Hojas leídas del histórico (${(HS.hojas||[]).length})</summary><p>${hojas||'—'}</p>${HS.fallo&&HS.fallo.length?`<p class="nota" style="color:#b3261e">No se pudo descargar: ${HS.fallo.map(esc).join(', ')}.</p>`:''}</details>`;
   const D=anData();
@@ -1953,11 +1961,11 @@ function vAnios(){
   const cut=S.modo==='ytd'?`del 01/01 al ${String(cd).padStart(2,'0')}/${String(cm+1).padStart(2,'0')}`:'año completo';
   const per=(S.mes>=0?MESX[S.mes]+' · ':'')+cut;
   const sel=(k,lab,opts)=>`<label>${lab}<select data-an="${k}">${opts.map(([v,t])=>`<option value="${v}" ${String(S[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  const ctl=`<div class="card anctl np" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${sel('A','Año base',ys.slice(0,-1).map(y=>[y,y]))}${sel('B','Comparar con',ys.filter(y=>y>S.A).map(y=>[y,y]))}${sel('modo','Período',[['ytd','Hasta la misma fecha ('+String(cd).padStart(2,'0')+'/'+String(cm+1).padStart(2,'0')+')'],['full','Año completo']])}${sel('mes','Mes',[[-1,'Todo el período'],...MESX.map((m,i)=>[i,m])])}${sel('med','Medida (gráficos)',Object.entries(MEDN))}<button data-anxl-all="1" title="Excel con todas las secciones y los filtros activos">⬇ Informe completo en Excel</button><button data-anpdf="1">🖨 PDF</button></div>`;
-  const SECS=[['res','🧭 Resumen'],['des','🔬 Desglose detallado'],['mes','📅 Meses y tendencia'],['are','🏢 Áreas y asesores'],['cli','👥 Clientes'],['pro','📦 Productos'],['rit','⏱ Ritmo de ventas'],['est','🌦 Estacionalidad']];
+  const ctl=`<div class="card anctl np" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">${sel('A','Año base',ys.slice(0,-1).map(y=>[y,y]))}${sel('B','Comparar con',ys.filter(y=>y>S.A).map(y=>[y,y]))}${sel('modo','Período',[['ytd','Hasta la misma fecha ('+String(cd).padStart(2,'0')+'/'+String(cm+1).padStart(2,'0')+')'],['full','Año completo']])}${sel('mes','Mes',[[-1,'Todo el período'],...MESX.map((m,i)=>[i,m])])}${sel('pm','Medir los puntos por',[['ase','Asesor / área (como el reporte de ventas)'],['pre','Prefijo de factura']])}${sel('med','Medida (gráficos)',Object.entries(MEDN))}<button data-anxl-all="1" title="Excel con todas las secciones y los filtros activos">⬇ Informe completo en Excel</button><button data-anpdf="1">🖨 PDF</button></div>`;
+  const SECS=[['res','🧭 Resumen'],['des','🔬 Desglose detallado'],['mes','📅 Meses y tendencia'],['are','🏢 Áreas y asesores'],['cli','👥 Clientes'],['pro','📦 Productos'],['rit','⏱ Ritmo de ventas'],['est','🌦 Estacionalidad'],['pre','🧾 Prefijos y cuadre']];
   const nav=`<div class="pills" style="margin:8px 0">${SECS.map(([k,t])=>`<button class="${S.sec===k?'on':''}" data-ansec="${k}">${t}</button>`).join('')}</div>`;
   const ctx={S,D,AG,A,B,a,b,col,per,ys};
-  const body={des:anDes,res:anRes,mes:anMes,are:anAreas,cli:anCli,pro:anPro,rit:anRit,est:anEst}[S.sec](ctx);
+  const body={des:anDes,res:anRes,mes:anMes,are:anAreas,cli:anCli,pro:anPro,rit:anRit,est:anEst,pre:anPre}[S.sec](ctx);
   const FL=[['fa','Área',S.fa],['fv','Asesor',S.fv],['fp','Producto',S.fp],['fc','Cliente',S.fc]].filter(x=>x[2]);
   const chips=FL.length?`<div class="card" style="padding:8px 12px"><b>Filtros activos:</b> ${FL.map(([k,l,v])=>`<span class="b g">${l}: ${esc(k==='fc'?(D.recs.find(r=>r.ck===v)?.t||v):k==='fp'?(D.recs.find(r=>r.cod===v)?.d||v):v)} <a href="#" data-anclr="${k}">✕</a></span>`).join(' ')} <a href="#" data-anclr="all">Quitar todos</a></div>`:'';
   return fuente()+cab+ctl+chips+nav+`<p class="nota">Período: <b>${per}</b> · comparando <b style="color:${col(A)}">${A}</b> contra <b style="color:${col(B)}">${B}</b>. Sigue los filtros de Área y Asesor de arriba. No incluye Subdistribución; el análisis por cliente excluye consumidor final.</p><div id="anbody">${body}</div>`;
@@ -2001,6 +2009,21 @@ function anMes({D,AG,A,B,col,ys,S}){
   <div class="card"><h3>Tabla mes a mes</h3>${anTabla(['Mes',...ys,...ys.slice(1).map((y,j)=>`${y} vs ${ys[j]}`)],filas,`<p class="nota">*${MESX[D.cm]} ${D.ya} es parcial (hasta el ${String(D.cd).padStart(2,'0')}/${String(D.cm+1).padStart(2,'0')}); no se compara.</p>`)}</div>`;
 }
 const fmedF=(v,med)=>med==='n'?money(v):nf(v);
+function anPre({D,A,B,S}){
+  const PM=pfxMapa(),filtro=r=>!((S.modo==='ytd'&&(r.mo>D.cm||(r.mo===D.cm&&r.dd>D.cd)))||(S.mes>=0&&r.mo!==S.mes)||(S.fv&&r.v!==S.fv)||(S.fp&&r.cod!==S.fp)||(S.fc&&r.ck!==S.fc));
+  const T={ase:{},pre:{}},pf=new Map(),st=new Map(),px=new Set();
+  for(const r of D.recs){if(!filtro(r))continue;if(r.y!==A&&r.y!==B)continue;
+    for(const [m,a] of [['ase',r.a==='Externos'?'Logística y Externos':r.a],['pre',r.ap]]){const o=T[m][a]=T[m][a]||{[A]:0,[B]:0};o[r.y]+=r.n}
+    let o=pf.get(r.pf);if(!o)pf.set(r.pf,o={[A]:0,[B]:0,docs:new Set()});o[r.y]+=r.n;px.add(r.pf);
+    if(r.st!=='Factura'){const k=r.st;let q=st.get(k);if(!q)st.set(k,q={[A]:0,[B]:0,n:0});q[r.y]+=r.n;q.n++}}
+  const pts=[...new Set([...Object.keys(T.ase),...Object.keys(T.pre)])].sort(),g=(m,p,y)=>(T[m][p]||{})[y]||0;
+  const dif=(x,y)=>(x-y>=0?'+':'−')+short(Math.abs(x-y));
+  const C=anTabla(['Punto',A+' por asesor',A+' por prefijo','Diferencia',B+' por asesor',B+' por prefijo','Diferencia'],pts.map(p=>`<tr><td style="text-align:left">${esc(p)}</td><td>${money(g('ase',p,A))}</td><td>${money(g('pre',p,A))}</td><td>${dif(g('pre',p,A),g('ase',p,A))}</td><td>${money(g('ase',p,B))}</td><td>${money(g('pre',p,B))}</td><td>${dif(g('pre',p,B),g('ase',p,B))}</td></tr>`),`<p class="nota">Mismo total, repartido de dos formas: «por asesor» sigue la hoja Asesores (aquí «Externos» se muestra como «Logística y Externos» para poder compararlo); «por prefijo» sigue la equivalencia de abajo. Los totales de ambas columnas son iguales.</p>`);
+  const PX=[...pf.entries()].sort((x,y)=>Math.abs(y[1][B])-Math.abs(x[1][B]));
+  const TP=anTabla(['Prefijo','Punto que le asigna',A,B],PX.map(([k,o])=>`<tr><td style="text-align:left">${esc(k)}</td><td><select data-pfxm="${esc(k)}">${[...PFX_PUNTOS].map(p=>`<option value="${esc(p)}"${(PM[k]||'Sin clasificar')===p?' selected':''}>${esc(p)}</option>`).join('')}</select></td><td>${money(o[A])}</td><td>${money(o[B])}</td></tr>`),'<p class="nota">DMC PNC = Placa Centro, DMC DART = Artesano y NCCL PNCA = Placa Centro son supuestos por confirmar. Los cambios se guardan en este navegador.</p>');
+  const TS=anTabla(['Cómo se cruzó la devolución / nota','Líneas','Valor '+A,'Valor '+B],[...st.entries()].map(([k,o])=>`<tr><td style="text-align:left">${esc(k)}</td><td>${nf(o.n)}</td><td>${money(o[A])}</td><td>${money(o[B])}</td></tr>`),'<p class="nota"><b>Exacta</b>: misma factura (cliente, producto, cantidad y valor) anterior a la devolución. <b>Por su prefijo</b>: no se halló la factura y se usa el punto de su propio prefijo. <b>Probable</b>: mismo cliente y producto, pero no la misma cantidad o valor. <b>Sin origen</b>: no se pudo ubicar.</p>');
+  return `<div class="card"><h3>Cuadre: por asesor vs por prefijo</h3>${C}</div><div class="card"><h3>Equivalencia de prefijos</h3>${TP}</div><div class="card"><h3>Devoluciones y notas crédito</h3>${TS}</div>`;
+}
 function anAreas({AG,A,B,a,b,col,S}){
   const mk=(ga,gb)=>[...new Set([...ga.keys(),...gb.keys()])].map(k=>({k,a:ga.get(k)||0,b:gb.get(k)||0})).map(o=>({...o,d:o.b-o.a,v:vr(o.b,o.a)}));
   const ar=mk(a.area,b.area).sort((x,y)=>y.b-x.b),tb=b.n||1,mx=Math.max(...ar.map(o=>Math.abs(o.d)),1);
@@ -2960,12 +2983,12 @@ document.getElementById('pjOut').addEventListener('click',()=>document.getElemen
 
 
 /* v74/v77: desglose detallado del comparativo anual */
-const ANDIM={are:['Punto de venta',r=>r.a,r=>r.a],ase:['Asesor',r=>r.v,r=>r.v],cli:['Cliente',r=>r.ck,r=>nomLimpio(r.t)],pro:['Producto',r=>r.cod,r=>nomP(r.d)],sem:['Día de la semana',r=>r.wd,r=>DSEM[r.wd]],mes:['Mes',r=>r.mo,r=>MESX[r.mo]],ter:['Tercio del mes',r=>r.dd<=10?0:r.dd<=20?1:2,r=>['Días 1–10','Días 11–20','Días 21–fin'][r.dd<=10?0:r.dd<=20?1:2]]};
+const ANDIM={are:['Punto de venta',r=>PMODE==='pre'?r.ap:r.a,r=>PMODE==='pre'?r.ap:r.a],ase:['Asesor',r=>r.v,r=>r.v],cli:['Cliente',r=>r.ck,r=>nomLimpio(r.t)],pro:['Producto',r=>r.cod,r=>nomP(r.d)],sem:['Día de la semana',r=>r.wd,r=>DSEM[r.wd]],mes:['Mes',r=>r.mo,r=>MESX[r.mo]],ter:['Tercio del mes',r=>r.dd<=10?0:r.dd<=20?1:2,r=>['Días 1–10','Días 11–20','Días 21–fin'][r.dd<=10?0:r.dd<=20?1:2]]};
 function anDesMap(D,S,A,B,dim){
   const [dn,kf,lf]=ANDIM[dim],mp=new Map(),z=()=>({n:0,q:0,docs:new Set(),cli:new Set(),mN:Array(12).fill(0)});
   for(const r of D.recs){if(r.y!==A&&r.y!==B)continue;
     if(S.modo==='ytd'&&(r.mo>D.cm||(r.mo===D.cm&&r.dd>D.cd)))continue;if(S.mes>=0&&r.mo!==S.mes)continue;
-    if((S.fa&&r.a!==S.fa)||(S.fv&&r.v!==S.fv)||(S.fp&&r.cod!==S.fp)||(S.fc&&r.ck!==S.fc))continue;
+    const ra=S.pm==='pre'?r.ap:r.a;if((S.fa&&ra!==S.fa)||(S.fv&&r.v!==S.fv)||(S.fp&&r.cod!==S.fp)||(S.fc&&r.ck!==S.fc))continue;
     if(dim==='cli'&&!r.ck)continue;const k=kf(r);let o=mp.get(k);
     if(!o)mp.set(k,o={k,l:lf(r),A:z(),B:z()});
     const g=r.y===A?o.A:o.B;g.n+=r.n;g.q+=r.q;if(r.doc)g.docs.add(r.doc);if(r.ck)g.cli.add(r.ck);g.mN[r.mo]+=r.n}
