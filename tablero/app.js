@@ -263,6 +263,25 @@ function excelRot(){const D=rotData();
    {hoja:'Vendedores',rows:[['Vendedor','Área','Estado','Primera venta','Última venta','Días sin vender','Meses con ventas',...D.ys.map(y=>'Venta '+y),'En Empleados','Cargo'],...D.lista.sort((a,b)=>b.f1-a.f1).map(o=>[o.v,o.a,o.act?'Activo':'Inactivo',fecha(o.f0),fecha(o.f1),o.dias,o.meses,...D.ys.map(y=>Math.round(o.y[y]||0)),o.emp,o.cargo])]}])}
 document.addEventListener('click',e=>{if(e.target.closest('[data-rotxl]')&&HS)excelRot()});
 document.addEventListener('change',e=>{if(e.target.dataset?.pfxm){const m=store.get('pfxMap',{});m[e.target.dataset.pfxm]=e.target.value;store.set('pfxMap',m);render(true);return}if(e.target.dataset?.rot!==undefined){UI.rot=e.target.value;render(true)}});
+
+/* v80 · Seguimiento del mes medido por prefijo de factura (informe aparte para comparar contra el seguimiento por asesor) */
+function vPre(){
+  if(!HS)return '<div class="card"><p>Cargando el histórico de ventas… este informe cruza las devoluciones con sus facturas y se arma cuando termina de descargar.</p></div>';
+  const D=anData(),mdl=model(),nz=a=>a==='Externos'?'Logística y Externos':a,PM=pfxMapa();
+  const pa={},pp={},px=new Map(),st=new Map();let tot=0;
+  for(const r of M.rows){const g=D.cruza(r);tot+=r.n;pa[nz(r.a||'Sin asignar')]=(pa[nz(r.a||'Sin asignar')]||0)+r.n;pp[g.ap]=(pp[g.ap]||0)+r.n;
+    let o=px.get(g.pf);if(!o)px.set(g.pf,o={n:0,l:0});o.n+=r.n;o.l++;
+    if(g.st!=='Factura'){let q=st.get(g.st);if(!q)st.set(g.st,q={n:0,l:0});q.n+=r.n;q.l++}}
+  const meta={};for(const p of mdl.puntos)meta[nz(p.p)]=(meta[nz(p.p)]||0)+(p.meta||0);
+  const nom=[...new Set([...Object.keys(pa),...Object.keys(pp),...Object.keys(meta)])].sort();
+  const cum=(v,m)=>m?pct(v/m):'—',dif=x=>(x>=0?'+':'−')+short(Math.abs(x));
+  const filas=nom.map(n=>{const a=pa[n]||0,b=pp[n]||0,m=meta[n]||0;return [n,m,a,b,b-a,m?(b-a)/m:null,cum(a,m),cum(b,m)]});
+  const T1=anTabla(['Punto','Meta del mes','Venta por asesor (seguimiento actual)','Venta por prefijo','Diferencia','Diferencia en puntos de meta','Cumplimiento por asesor','Cumplimiento por prefijo'],filas.map(f=>`<tr><td style="text-align:left">${esc(f[0])}</td><td>${f[1]?money(f[1]):'—'}</td><td>${money(f[2])}</td><td>${money(f[3])}</td><td>${dif(f[4])}</td><td>${f[5]==null?'—':(f[5]>=0?'+':'−')+pct(Math.abs(f[5]))}</td><td>${f[6]}</td><td>${f[7]}</td></tr>`),`<p class="nota">Total del mes: ${money(tot)} (igual en las dos formas). La meta de cada punto es la del Excel, armada por asesor; «Externos» se compara con «Logística y Externos». Subdistribución no se incluye. Telemercadeo no tiene prefijo propio, por eso su venta pasa a otros puntos.</p>`);
+  const T2=anTabla(['Prefijo','Punto que le asigna','Líneas','Venta neta'],[...px.entries()].sort((x,y)=>Math.abs(y[1].n)-Math.abs(x[1].n)).map(([k,o])=>`<tr><td style="text-align:left">${esc(k)}</td><td>${esc(PM[k]||'Se cruza con su factura')}</td><td>${nf(o.l)}</td><td>${money(o.n)}</td></tr>`),'<p class="nota">Las equivalencias se cambian en Comportamiento de clientes › Comparativo anual › Prefijos y cuadre.</p>');
+  const T3=anTabla(['Cómo se cruzó la devolución / nota','Líneas','Valor'],[...st.entries()].map(([k,o])=>`<tr><td style="text-align:left">${esc(k)}</td><td>${nf(o.l)}</td><td>${money(o.n)}</td></tr>`));
+  return `<div class="card"><h3>🧾 Mes medido por prefijo de factura</h3><p class="lee">Informe de comparación: usa las mismas ventas del seguimiento de diciembre, pero cada una cuenta en el punto de su prefijo (FEM = Placa Centro, FEP = Peletería, FED = Logística y Externos, ART = Artesano) y las devoluciones toman el punto de su factura de origen. El seguimiento, las metas y las comisiones no cambian.</p><button class="btn np" data-prexl="1">⬇ Este informe en Excel</button></div><div class="card"><h3>Comparación por punto</h3>${T1}</div><div class="card"><h3>Por prefijo</h3>${T2}</div><div class="card"><h3>Devoluciones y notas crédito</h3>${T3}</div>`;
+}
+document.addEventListener('click',e=>{if(!e.target.closest('[data-prexl]'))return;const t=document.querySelectorAll('#view table');const rows=[];t.forEach((tb,i)=>{const r=[...tb.rows].map(x=>[...x.cells].map(c=>c.innerText.trim()));if(r.length)rows.push({hoja:['Por punto','Por prefijo','Devoluciones'][i]||'Hoja '+(i+1),rows:r})});xlsxMulti('mes-por-prefijo',rows)});
 function vAsesores(){
   const m=model();
   const ls=m.lineas.filter(l=>(!UI.ar||l.p===UI.ar)&&(!UI.as||l.key===UI.as)&&(!UI.estado||l.est[0]===UI.estado)).sort((a,b)=>(a.pp||0)-(b.pp||0));
@@ -369,14 +388,14 @@ function render(keep){
   pintarFiltros();
   const urg=alertas().filter(a=>a.sev===1).length;UI.urg=urg;
   pintarNav();
-  $('#view').innerHTML={informe:vInforme,cresumen:vCartera,top:vTop,anios:vAnios,cbuscar:vBuscar,bprod:vBProd,enlaces:vEnlaces,ccontacto:vContacto,cventas:vVentas,dia:vDia,precios:vPrecios,alertas:vAlertas,diario:vDiario,ayer:vAyer,semanal:vSemanal,semanas:vSemanas,comp:vComp,prod:vProd,calidad:vCalidad,carta:vCarta,plan:vPlan,promesas:vPromesas,cierres:vCierres,accesos:vAccesos,vform:vVform,vlista:vVlista,turnos:vTurnos,kresumen:vKres,kclientes:vKcli,kvendedor:vKven,krevisar:vKrev,cequipo:vEquipo,cescala:vEscala,filtro:vFiltro,vamos:vVamos,deber:vDeber,proy:vProy,brechas:vBrechas,asesores:vAsesores,rot:vRot,consultas:vConsultas,metas:vMetas}[hayMeta()&&seccion(UI.tab)==='meta'&&!['consultas','metas','rot'].includes(UI.tab)?'filtro':UI.tab]();
+  $('#view').innerHTML={informe:vInforme,cresumen:vCartera,top:vTop,anios:vAnios,cbuscar:vBuscar,bprod:vBProd,enlaces:vEnlaces,ccontacto:vContacto,cventas:vVentas,dia:vDia,precios:vPrecios,alertas:vAlertas,diario:vDiario,ayer:vAyer,semanal:vSemanal,semanas:vSemanas,comp:vComp,prod:vProd,calidad:vCalidad,carta:vCarta,plan:vPlan,promesas:vPromesas,cierres:vCierres,accesos:vAccesos,vform:vVform,vlista:vVlista,turnos:vTurnos,kresumen:vKres,kclientes:vKcli,kvendedor:vKven,krevisar:vKrev,cequipo:vEquipo,cescala:vEscala,filtro:vFiltro,vamos:vVamos,deber:vDeber,proy:vProy,brechas:vBrechas,asesores:vAsesores,rot:vRot,pre:vPre,consultas:vConsultas,metas:vMetas}[hayMeta()&&seccion(UI.tab)==='meta'&&!['consultas','metas','rot','pre'].includes(UI.tab)?'filtro':UI.tab]();
   if(seccion(UI.tab)==='comisiones')$('#view').insertAdjacentHTML('afterbegin','<div class="card warn" id="avcom"><p>⚠️ <b>Estos valores son aproximados.</b> Podrían tener cambios en el proceso de liquidación según las políticas establecidas.</p></div>');
   marcarSeleccion();
   contactosEnListas();colapsables();
   graficasAnchas();
   if(UI.tab==='turnos')pintarMapaTurnos();
 }
-const SEC={meta:['Seguimiento de meta mensual','Cómo va el mes en curso',{vamos:'📍 Cómo vamos',deber:'🎯 Cómo deberíamos ir',proy:'📈 Proyección',brechas:'⚠️ Brechas',carta:'✉️ Carta de metas',alertas:'🔔 Alertas',diario:'📅 Día a día',ayer:'🕘 Días anteriores',semanal:'📆 Semanal',semanas:'🗓️ Lectura por semanas',comp:'📊 Comparativo',prod:'🏆 Productos',asesores:'👥 Asesores',rot:'🔄 Rotación de personal',informe:'🖨️ Informe',consultas:'🔎 Consultas',metas:'🎯 Meta diaria',calidad:'🩺 Calidad de datos'}],
+const SEC={meta:['Seguimiento de meta mensual','Cómo va el mes en curso',{vamos:'📍 Cómo vamos',deber:'🎯 Cómo deberíamos ir',proy:'📈 Proyección',brechas:'⚠️ Brechas',carta:'✉️ Carta de metas',alertas:'🔔 Alertas',diario:'📅 Día a día',ayer:'🕘 Días anteriores',semanal:'📆 Semanal',semanas:'🗓️ Lectura por semanas',comp:'📊 Comparativo',prod:'🏆 Productos',asesores:'👥 Asesores',rot:'🔄 Rotación de personal',pre:'🧾 Por prefijo',informe:'🖨️ Informe',consultas:'🔎 Consultas',metas:'🎯 Meta diaria',calidad:'🩺 Calidad de datos'}],
   clientes:['Comportamiento de clientes','Todo el año, cliente por cliente',{cresumen:'📊 Comportamiento clientes',top:'🏆 Top clientes',anios:'📅 Comparativo anual',cbuscar:'🔎 Buscar cliente',bprod:'📦 Buscar producto',enlaces:'🔗 Enlazar clientes',ccontacto:'📞 A quién contactar',cventas:'📈 Ventas por mes',dia:'🗓️ Buscar un día',precios:'💲 Uso de precios',plan:'🗺️ Plan de visitas'}],
   comisiones:['Comisiones','Cuánto se gana y cómo subir',{cequipo:'💰 Equipo por área',cescala:'🪜 Escala y simulador',cierres:'📚 Cierres de mes',accesos:'📤 Publicar resúmenes'}],
   cartera:['Cartera','Lo que nos deben los clientes',{kresumen:'📊 Resumen de cartera',kclientes:'👥 Clientes que deben',kvendedor:'🧑‍💼 Por vendedor y área',krevisar:'⚠️ Por revisar',promesas:'🤝 Promesas'}],
@@ -1914,10 +1933,11 @@ function anData(){
   const cd=cdia(M.corte),recs=[],PM=pfxMapa(),ix1=new Map(),ix2=new Map(),push=(m,k,v)=>{let a=m.get(k);if(!a)m.set(k,a=[]);a.push(v)},uni=r=>Math.round(Math.abs((r.n||0)/(r.q||1)));
   for(const r of todas(true)){const pf=pfxDe(r.doc);if(!/^FV/.test(pf)||(r.q||0)<=0||(r.n||0)<=0)continue;const k=String(r.t)+'|'+String(r.d);push(ix1,k+'|'+r.q+'|'+uni(r),{f:r.f,pf});push(ix2,k,{f:r.f,pf})}
   const ult=(a,f)=>{let b=null;if(a)for(const x of a)if(x.f<=f&&(!b||x.f>b.f))b=x;return b};
+  const cruza=r=>{const pf=pfxDe(r.doc),fac=/^FV/.test(pf)&&(r.q||0)>0&&(r.n||0)>0;if(fac)return {pf,ap:PM[pf]||'Sin clasificar',st:'Factura'};const k=String(r.t)+'|'+String(r.d),ex=ult(ix1.get(k+'|'+Math.abs(r.q||0)+'|'+uni(r)),r.f);if(ex&&!anon(r.t))return {pf,ap:PM[ex.pf]||'Sin clasificar',st:'Exacta',org:ex.pf};if(PM[pf])return {pf,ap:PM[pf],st:'Por su prefijo'};const pr=anon(r.t)?null:ult(ix2.get(k),r.f);if(pr)return {pf,ap:PM[pr.pf]||'Sin clasificar',st:'Probable',org:pr.pf};if(ex)return {pf,ap:PM[ex.pf]||'Sin clasificar',st:'Probable',org:ex.pf};return {pf,ap:'Sin origen',st:'Sin origen'}};
   for(const r of todas(true)){const o=own.get(r.v);if(UI.ar&&o?.a!==UI.ar)continue;if(UI.as&&o?.k!==UI.as)continue;
-    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:areaVend(r.v,AH,o),...(()=>{const pf=pfxDe(r.doc),fac=/^FV/.test(pf)&&(r.q||0)>0&&(r.n||0)>0;if(fac)return {pf,ap:PM[pf]||'Sin clasificar',st:'Factura'};const k=String(r.t)+'|'+String(r.d),ex=ult(ix1.get(k+'|'+Math.abs(r.q||0)+'|'+uni(r)),r.f);if(ex&&!anon(r.t))return {pf,ap:PM[ex.pf]||'Sin clasificar',st:'Exacta',org:ex.pf};if(PM[pf])return {pf,ap:PM[pf],st:'Por su prefijo'};const pr=anon(r.t)?null:ult(ix2.get(k),r.f);if(pr)return {pf,ap:PM[pr.pf]||'Sin clasificar',st:'Probable',org:pr.pf};if(ex)return {pf,ap:PM[ex.pf]||'Sin clasificar',st:'Probable',org:ex.pf};return {pf,ap:'Sin origen',st:'Sin origen'}})(),t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
+    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:areaVend(r.v,AH,o),...cruza(r),t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
   const ys=[...new Set(recs.map(r=>r.y))].sort();
-  return _AN={key,recs,ys,cm:cd.mo,cd:cd.dd,ya:cd.y};
+  return _AN={key,recs,ys,cm:cd.mo,cd:cd.dd,ya:cd.y,cruza};
 }
 function anAgg(D,S){
   const out={};
