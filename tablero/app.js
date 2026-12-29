@@ -663,9 +663,10 @@ document.addEventListener('change',e=>{
   else if(t.id==='gar'){UI.ar=t.value;UI.as='';UI.sel=null;render()}
   else if(t.id==='gas'){UI.as=t.value;UI.extra=0;if(t.value)UI.ar=M.lineas.find(l=>l.key===t.value).p;UI.sel=null;render()}
   else if(t.id==='fe'){UI.estado=t.value;render()}
-  else if(t.id==='pn'){UI.pn=+t.value;render(true)}
+  else if(t.id==='pn'){UI.pn=+t.value;const y=scrollY;render(true);scrollTo(0,y)}
   else if(t.id==='fosl'){UI.fo=+t.max-(+t.value);render(true)}
-  else if(t.id==='rmes'){UI.rm=+t.value;UI.rd={};render(true)}
+  else if(t.id==='rmes'){UI.rm=+t.value;UI.rd={};const y=scrollY;render(true);scrollTo(0,y)}
+  else if(t.id==='rcap'){UI.rc=+t.value;UI.rd={};const y=scrollY;render(true);scrollTo(0,y)}
 });
 
 /* ---------- vínculo con el archivo ---------- */
@@ -988,9 +989,9 @@ function bloqueRuta(id,titulo,sub,cls,dias,color){
   if(!dias.length)return `<div class="card"><h3>${esc(titulo)}</h3><p>No quedan días hábiles en este mes.</p></div>`;
   const W=sum(dias,d=>d.peso);let cum=0,i0=0;
   const lotes=dias.map(d=>{cum+=d.peso;const h=Math.round(con.length*cum/W);const l=con.slice(i0,h);i0=h;return {...d,lista:l}});
-  UI.rd=UI.rd||{};const hoy=hoyBog(),sel=lotes.find(l=>l.f===UI.rd[id])||lotes.find(l=>l.f>=hoy)||lotes[0];
-  const idx=(window.PLN=window.PLN||[]).length;
-  window.PLN.push({l:{n:titulo+' '+sel.f},lista:sel.lista.map(c=>({c,motivos:[estTxt(c)],dv:null})),lotes,sin,titulo});
+  const idx=(window.PLN=window.PLN||[]).length;window.PLN.push(null);
+  const pinta=()=>{UI.rd=UI.rd||{};const hoy=hoyBog(),sel=lotes.find(l=>l.f===UI.rd[id])||lotes.find(l=>l.f>=hoy)||lotes[0];
+  window.PLN[idx]={l:{n:titulo+' '+sel.f},lista:sel.lista.map(c=>({c,motivos:[estTxt(c)],dv:null})),lotes,sin,titulo};
   const ciu=[...new Set(sel.lista.map(c=>(ctc(c)||{}).ciu).filter(Boolean))].join(', ');
   return `<div class="card area" style="--c:${color||'#0a5d44'}"><h3>${esc(titulo)} <span>${cls.length} clientes · ${con.length} con dirección</span></h3><p class="lee">${sub}</p>
   <p class="lee"><b>Calendario del mes</b> (lunes a viernes completos, sábado medio día). Toque un día:</p>
@@ -998,20 +999,83 @@ function bloqueRuta(id,titulo,sub,cls,dias,color){
   <h4 style="margin:6px 0">${esc(diaTxt(sel.f))} · ${sel.lista.length} visitas${ciu?' · '+esc(ciu):''}</h4>
   ${sel.lista.length?`<div class="sc"><table><tr><th>Ruta</th><th>#</th><th>Cliente</th><th>Ciudad</th><th>Teléfono</th><th>Dirección</th><th>Estado</th></tr>${sel.lista.map((c,i)=>{const x=ctc(c)||{};return `<tr><td><input type="checkbox" data-rt="${idx}" value="${i}" checked></td><td>${i+1}</td><td><a href="#" data-cli="${esc(c.k)}">${esc(c.t.replace(/^\d+\s*/,''))}</a></td><td>${esc(x.ciu||'—')}</td><td>${telsHtml(x)}</td><td>${esc(x.dir&&x.dir!=='0'?x.dir:'—')}</td><td>${cbadge(c.est)}</td></tr>`}).join('')}</table></div>`:'<p>Sin visitas este día.</p>'}
   <p><button data-ruta="${idx}">🗺 Ver ruta del día en el mapa</button> <button data-rxl="${idx}">⬇ Excel del día</button> <button data-rmes="${idx}">⬇ Excel de todo el mes</button></p><div id="rta${idx}"></div>
-  ${sin.length?`<details class="cmp"><summary>📞 ${sin.length} clientes sin dirección en contactos (gestionar por llamada o WhatsApp)</summary><p class="lee">${sin.slice(0,60).map(c=>esc(c.t.replace(/^\d+\s*/,''))+' '+telsHtml(ctc(c))).join('<br>')}${sin.length>60?'<br>… y '+(sin.length-60)+' más (están en el Excel del mes)':''}</p></details>`:''}</div>`;
+  ${sin.length?`<details class="cmp"><summary>📞 ${sin.length} clientes sin dirección en contactos (gestionar por llamada o WhatsApp)</summary><p class="lee">${sin.slice(0,60).map(c=>esc(c.t.replace(/^\d+\s*/,''))+' '+telsHtml(ctc(c))).join('<br>')}${sin.length>60?'<br>… y '+(sin.length-60)+' más (están en el Excel del mes)':''}</p></details>`:''}</div>`};
+  (window.RBF=window.RBF||{})[id]=pinta;return `<div id="rb-${id}">${pinta()}</div>`;
+}
+/* ===== v81 · rutero de externos por zona, con prioridad, capacidad diaria y más detalle ===== */
+const RUTA_INICIO='2027-01-12';
+const ORIENTE=['retiro','la ceja','la union','el carmen de viboral','rionegro','guarne','marinilla','el santuario','san vicente','el penol','guatape','granada','san rafael','cocorna','san carlos','san luis','sonson','abejorral','narino','argelia','alejandria','concepcion'];
+const RUTA_ZONAS={'CARLOS RAFAEL CASALLAS AMADO':{n:'Ruta Envigado',ciu:['envigado']},'SANDRA MILENA GOMEZ MONTOYA':{n:'Ruta Oriente · El Retiro y alrededores',ciu:ORIENTE}};
+const zonaDe=e=>RUTA_ZONAS[RUTA_EXT.find(x=>mismoAsesor(x,e))]||{n:'Ruta',ciu:[]};
+const ciuN=c=>snm((ctc(c)||{}).ciu||'');
+const VIAS={cl:1,cll:1,clle:1,calle:1,cr:2,crr:2,crra:2,kr:2,krr:2,cra:2,carrera:2,dg:3,diag:3,tv:4,transv:4,av:5,avenida:5,cir:6,aut:7,vda:8,vereda:8,km:9};
+function claveDir(c){const x=ctc(c)||{},d=snm(x.dir&&x.dir!=='0'?x.dir:''),m=d.match(/^([a-z]+)\.?\s*(\d+)/),zi=ORIENTE.indexOf(snm(x.ciu));return [zi<0?99:zi,snm(x.ciu),m?(VIAS[m[1]]||0):99,m?+m[2]:9999,d]}
+const cmpClave=(a,b)=>{const A=claveDir(a),B=claveDir(b);for(let i=0;i<A.length;i++){if(A[i]<B[i])return -1;if(A[i]>B[i])return 1}return 0};
+function ctxVis(){
+  const debt=new Map(),cl=clientes(),ultV=new Map();
+  if(CAR)cclientes(cdocs(['ka','kv','ke','ks','kc','kn'])).forEach(c=>{if(c.neto>0)debt.set(c.k,c)});
+  (VIS&&VIS.registros||[]).map(vfila).forEach(v=>{const t=Date.parse(String(v.fh).replace(' ','T'))||Date.parse(v.fh);if(!t)return;const nm=normN(v.cliente);cl.forEach(c=>{if(!c.linea)return;const a=normN(c.t);if(a&&(nm===a||nm.includes(a)||a.includes(nm)&&nm.length>6||nm.includes(normN(c.k)))){const d=Math.floor(t/864e5)+25569;if(d>(ultV.get(c.k)||0))ultV.set(c.k,d)}})});
+  return {debt,ultV};
+}
+function puntuaRuta(c,X,mx){
+  const d=X.debt.get(c.k),uv=X.ultV.get(c.k),dv=uv?M.corte-uv:null,mo=[];let sc=Math.log10(1+Math.max(c.prom,0))/Math.log10(1+mx)*40;
+  if(c.est==='En riesgo'){sc+=30;mo.push('🟠 En riesgo: '+c.rec+' días sin comprar'+(c.ciclo?' (compra cada '+Math.round(c.ciclo)+')':''))}
+  else if(c.est==='Perdido'){sc+=15;mo.push('🔴 Perdido: '+c.rec+' días sin comprar')}
+  else if(c.est==='Comprando menos'){sc+=20;mo.push('📉 Está comprando menos')}
+  else if(c.ciclo&&c.rec>c.ciclo*1.2){sc+=15;mo.push('⏰ Ya le toca pedir (cada '+Math.round(c.ciclo)+' días, van '+c.rec+')')}
+  else if(c.est==='Inactivo')sc-=20;
+  if(d){const venc=d.dias>0;sc+=venc?(d.dias>90?30:20):8;mo.push('🧾 Debe '+short(d.neto)+(venc?' · vencido hace '+d.dias+' días':' · por vencer'))}
+  if(dv===null)sc+=8;else if(dv>30)sc+=5;
+  if(dv!==null&&dv<=7)sc=-1;
+  if(!mo.length)mo.push(c.est==='Activo'||c.est==='Nuevo'||c.est==='Reactivado'?'🤝 Visita de relación: cliente '+c.est.toLowerCase()+', compra '+short(c.prom)+' al mes':'📍 Visita de seguimiento');
+  return {sc,motivos:mo,d,dv};
+}
+function bloqueExt(e,cl,dueno,dias,color,X){
+  const z=zonaDe(e),zc=z.ciu.map(snm),cap=UI.rc||12,id='e'+snm(e).replace(/ /g,'');
+  if(!CONT)return `<div class="card"><h3>${esc(z.n)} · ${esc(e)}</h3><p>Cargando los datos de contacto (direcciones) para armar la ruta…</p></div>`;
+  const enZona=cl.filter(c=>zc.includes(ciuN(c))),fuera=cl.filter(c=>dueno.get(c.k)===e&&!zc.includes(ciuN(c))&&paradaMapa(c));
+  const mx=Math.max(...enZona.concat(fuera).map(c=>c.prom),1),info=new Map();
+  enZona.concat(fuera).forEach(c=>info.set(c.k,{...puntuaRuta(c,X,mx),fz:zc.includes(ciuN(c))}));
+  const conDir=enZona.filter(paradaMapa),sinDir=enZona.filter(c=>!paradaMapa(c));
+  const cd=dias.map(d=>({...d,cap:Math.max(1,Math.round(cap*d.peso))})),capT=sum(cd,d=>d.cap);
+  const porPri=a=>a.slice().sort((x,y)=>info.get(y.k).sc-info.get(x.k).sc||y.prom-x.prom);
+  let elegidos=porPri(conDir).slice(0,capT);
+  if(elegidos.length<capT)elegidos=elegidos.concat(porPri(fuera).slice(0,capT-elegidos.length));
+  const ordenados=elegidos.slice().sort((a,b)=>(info.get(a.k).fz?0:1)-(info.get(b.k).fz?0:1)||cmpClave(a,b));
+  let i0=0;const lotes=cd.map(d=>{const l=ordenados.slice(i0,i0+d.cap);i0+=d.cap;return {...d,lista:l}});
+  const enRuta=new Set(elegidos.map(c=>c.k)),banco=porPri(conDir.filter(c=>!enRuta.has(c.k)));
+  const idx=(window.PLN=window.PLN||[]).length;window.PLN.push(null);
+  const pinta=()=>{UI.rd=UI.rd||{};const hoy=hoyBog(),sel=lotes.find(l=>l.f===UI.rd[id])||lotes.find(l=>l.f>=hoy&&l.lista.length)||lotes.find(l=>l.lista.length)||lotes[0];
+    window.PLN[idx]={l:{n:z.n+' '+sel.f},lista:sel.lista.map(c=>({c,motivos:info.get(c.k).motivos,dv:info.get(c.k).dv})),lotes,sin:sinDir,titulo:z.n+' · '+e,info};
+    const ciu={};sel.lista.forEach(c=>{const k=(ctc(c)||{}).ciu||'—';ciu[k]=(ciu[k]||0)+1});const ciuT=Object.entries(ciu).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(k)+' ('+v+')').join(' · ');
+    const pot=sum(sel.lista,c=>c.prom||0),deu=sum(sel.lista,c=>(info.get(c.k).d||{}).neto||0),est={};sel.lista.forEach(c=>est[c.est]=(est[c.est]||0)+1);
+    const dia=l=>{const act=l.f===sel.f;return `<button data-rdia="${esc(id+'|'+l.f)}" style="padding:6px 9px;border-radius:10px;border:1px solid ${l.lista.length?'#0a5d44':'#c9ced6'};background:${act?'#0a5d44':'#fff'};color:${act?'#fff':l.lista.length?'#0a5d44':'#98a0ab'};font-size:12px;line-height:1.2">${esc(diaTxt(l.f))}<br><b>${l.lista.length}</b>${l.w===6?' · ½':''}</button>`};
+    return `<div class="card area" style="--c:${color}"><h3>${esc(z.n)} <span>${esc(e)}</span></h3>
+    <div class="hero" style="margin:6px 0">${kpi('Clientes en la zona',nf(enZona.length),nf(conDir.length)+' con dirección')}${kpi('En la ruta',nf(elegidos.length),(elegidos.filter(c=>!info.get(c.k).fz).length?nf(elegidos.filter(c=>info.get(c.k).fz).length)+' de la zona + '+nf(elegidos.filter(c=>!info.get(c.k).fz).length)+' de su cartera fuera de la zona · ':'por prioridad · ')+cap+' visitas por día')}${kpi('Fuera de la ruta',nf(banco.length),'para llamada o WhatsApp')}${kpi('Días de ruta',dias.length,'desde el '+diaTxt(dias[0].f))}</div>
+    <p class="lee">Se visitan primero los clientes que más necesitan la visita (en riesgo, que compran menos, con cartera vencida, sin visita reciente) y los que más compran. Cada día agrupa la misma zona, ordenado por ciudad y por vía. Sábado cuenta medio día.</p>
+    <p class="lee"><b>Calendario</b> (gris = sin visitas). Toque un día:</p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px">${lotes.map(dia).join('')}</div>
+    <h4 style="margin:6px 0">${esc(diaTxt(sel.f))} · ${sel.lista.length} visitas</h4>
+    ${sel.lista.length?`<p class="lee">📍 ${ciuT}<br>💰 Compran al mes ${money(pot)} · 🧾 Cartera de estos clientes ${money(deu)} · ${Object.entries(est).map(([k,v])=>v+' '+esc(k.toLowerCase())).join(' · ')}</p>
+    <div class="sc"><table><tr><th>Ruta</th><th>#</th><th>Cliente</th><th>Ciudad y dirección</th><th>Contacto</th><th>Estado y última compra</th><th>Compra al mes</th><th>Cartera</th><th>Por qué visitarlo</th><th>Resultado</th></tr>${sel.lista.map((c,i)=>{const x=ctc(c)||{},f=info.get(c.k);return `<tr><td><input type="checkbox" data-rt="${idx}" value="${i}" checked></td><td>${i+1}</td><td><a href="#" data-cli="${esc(c.k)}">${esc(c.t.replace(/^\d+\s*/,''))}</a>${x.c1?'<br><small>'+esc(x.c1)+'</small>':''}</td><td>${esc(x.ciu||'—')}<br><small>${esc(x.dir&&x.dir!=='0'?x.dir:'—')}</small></td><td>${telsHtml(x)}</td><td>${cbadge(c.est)}<br><small>${c.ult?'Última compra '+fecha(c.ult)+' ('+c.rec+' d)':''}</small></td><td>${short(c.prom)}<br><small>año ${short(c.total)}</small></td><td>${f.d?`<b>${short(f.d.neto)}</b>${f.d.dias>0?'<br><small>vencido '+f.d.dias+' d</small>':''}`:'—'}</td><td>${f.motivos.map(m=>'<div>'+esc(m)+'</div>').join('')}</td><td style="min-width:90px">&nbsp;</td></tr>`}).join('')}</table></div>`:'<p>Sin visitas este día (no hay más clientes para esta capacidad).</p>'}
+    <p><button data-ruta="${idx}">🗺 Ver ruta del día en el mapa</button> <button data-rxl="${idx}">⬇ Excel del día</button> <button data-rmes="${idx}">⬇ Excel de todo el rutero</button></p><div id="rta${idx}"></div>
+    ${banco.length?`<details class="cmp"><summary>📞 ${banco.length} clientes de la zona que no entran en la ruta (llamada o WhatsApp)</summary><div class="sc"><table><tr><th>Cliente</th><th>Ciudad</th><th>Contacto</th><th>Estado</th><th>Compra al mes</th></tr>${banco.slice(0,60).map(c=>{const x=ctc(c)||{};return `<tr><td><a href="#" data-cli="${esc(c.k)}">${esc(c.t.replace(/^\d+\s*/,''))}</a></td><td>${esc(x.ciu||'—')}</td><td>${telsHtml(x)}</td><td>${cbadge(c.est)}</td><td>${short(c.prom)}</td></tr>`}).join('')}</table></div>${banco.length>60?'<p class="lee">… y '+(banco.length-60)+' más (están en el Excel de todo el rutero).</p>':''}</details>`:''}
+    ${sinDir.length?`<details class="cmp"><summary>⚠️ ${sinDir.length} clientes de la zona sin dirección en contactos</summary><p class="lee">${sinDir.slice(0,60).map(c=>esc(c.t.replace(/^\d+\s*/,''))+' '+telsHtml(ctc(c))).join('<br>')}</p></details>`:''}</div>`};
+  (window.RBF=window.RBF||{})[id]=pinta;return `<div id="rb-${id}">${pinta()}</div>`;
 }
 function vPlan(){
   if(!HS)return sinHist();
   if(!VIS&&!visErr&&typeof clave!=='undefined'&&clave)cargarVisitas();
   const n=UI.pn||8,hoy=hoyBog();if(UI.rm==null)UI.rm=+hoy.slice(8,10)>=22?1:0;
   const dias=diasRuta(UI.rm),cl=clientes().filter(c=>!/consumidor final|^222222/i.test(c.t+' '+c.k));
-  window.PLN=[];
+  window.PLN=[];window.RBF={};
   const todos=planVisitas(n).filter(p=>(!UI.ar||p.l.p===UI.ar)&&(!UI.as||p.l.key===UI.as)),pls=todos.filter(p=>!esExtRuta(p.l.n));
   /* clientes de cada externo: asesor asignado en contactos o quien lo atendió; así ninguno queda sin dueño */
   const dueno=new Map();cl.forEach(c=>{const x=ctc(c);const e=RUTA_EXT.find(n=>x&&x.c2&&mismoAsesor(x.c2,n))||RUTA_EXT.find(n=>mismoAsesor(c.v,n));if(e)dueno.set(c.k,e)});
   const ext=(UI.as||UI.ar?RUTA_EXT.filter(e=>todos.some(p=>mismoAsesor(p.l.n,e))):RUTA_EXT);
-  const sel=`<p>Mes del rutero: <select id="rmes"><option value="0" ${UI.rm===0?'selected':''}>Este mes (días que faltan)</option><option value="1" ${UI.rm===1?'selected':''}>Mes siguiente</option></select> · ${dias.length} días de ruta</p>`;
-  const bExt=ext.map(e=>bloqueRuta('e'+snm(e).replace(/ /g,''),'Rutero mensual · '+e,'Todos sus clientes asignados (asesor asignado en contactos o quien lo atendió), agrupados por ciudad y dirección y repartidos en lotes diarios. Enfoque: venta, recuperación comercial y cuidado de la cartera de clientes.',cl.filter(c=>dueno.get(c.k)===e),dias,'#0a5d44')).join('');
+  const sel=`<p>Mes del rutero: <select id="rmes"><option value="0" ${UI.rm===0?'selected':''}>Este mes (días que faltan)</option><option value="1" ${UI.rm===1?'selected':''}>Mes siguiente</option></select> · ${dias.length} días de ruta · Visitas por día de cada externo: <select id="rcap">${[8,10,12,15,20,25].map(v=>`<option value="${v}" ${v===(UI.rc||12)?'selected':''}>${v}</option>`).join('')}</select></p>`;
+  const diasExt=dias.filter(d=>d.f>=RUTA_INICIO),X=ctxVis();
+  const bExt=diasExt.length?ext.map(e=>bloqueExt(e,cl,dueno,diasExt,'#0a5d44',X)).join(''):`<div class="card"><h3>Rutero de asesores externos</h3><p>La ruta de los asesores externos inicia el <b>${esc(diaTxt(RUTA_INICIO))} de 2027</b>. Cambie a «Mes siguiente» para ver los días y las visitas de cada uno (Carlos en Envigado, Milena en Oriente).</p></div>`;
   let bCoord='';
   if(esGestor()&&!UI.as&&!UI.ar){
     const ord=cl.filter(c=>c.total>0).sort((a,b)=>b.total-a.total),gr=ord.slice(0,40),seg=ord.slice(40).filter(c=>c.est!=='Perdido').slice(0,120);
@@ -1548,11 +1612,11 @@ const paradaMapa=c=>{const x=ctc(c);if(!x)return '';const d=(x.dir&&x.dir!=='0'?
 const mapaUrl=q=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
 function paradasMarcadas(i){const p=(window.PLN||[])[i];if(!p)return [];return [...document.querySelectorAll('input[data-rt="'+i+'"]:checked')].map(b=>p.lista[+b.value]).filter(Boolean)}
 document.addEventListener('click',e=>{
-  const rd=e.target.closest('[data-rdia]');if(rd){const [id,f]=rd.dataset.rdia.split('|');UI.rd=UI.rd||{};UI.rd[id]=f;render(true);return}
+  const rd=e.target.closest('[data-rdia]');if(rd){const [id,f]=rd.dataset.rdia.split('|');UI.rd=UI.rd||{};UI.rd[id]=f;const bl=document.getElementById('rb-'+id);if(bl&&window.RBF&&window.RBF[id]){bl.innerHTML=window.RBF[id]()}else{const y=scrollY;render(true);scrollTo(0,y)}return}
   const rm=e.target.closest('[data-rmes]');
-  if(rm){const p=(window.PLN||[])[+rm.dataset.rmes];if(!p)return;const rows=[['Fecha','Día','Orden','Cliente','Estado','Teléfono','Dirección','Ciudad','Ver en mapa']];
-    p.lotes.forEach(l=>l.lista.forEach((c,k)=>{const x=ctc(c)||{},q=paradaMapa(c);rows.push([l.f,diaTxt(l.f),k+1,c.t.replace(/^\d+\s*/,''),estTxt(c),telsTxt(x),x.dir||'',x.ciu||'',q?mapaUrl(q):''])}));
-    (p.sin||[]).forEach(c=>{const x=ctc(c)||{};rows.push(['SIN DIRECCIÓN','','',c.t.replace(/^\d+\s*/,''),estTxt(c),telsTxt(x),'',x.ciu||'',''])});
+  if(rm){const p=(window.PLN||[])[+rm.dataset.rmes];if(!p)return;const rows=[['Fecha','Día','Orden','Cliente','Clasificación','Estado','Última compra','Compra al mes','Cartera','Por qué visitarlo','Teléfono','Dirección','Ciudad','Ver en mapa']];
+    p.lotes.forEach(l=>l.lista.forEach((c,k)=>{const x=ctc(c)||{},q=paradaMapa(c);const f=p.info&&p.info.get(c.k);rows.push([l.f,diaTxt(l.f),k+1,c.t.replace(/^\d+\s*/,''),x.c1||'',estTxt(c),c.ult?fecha(c.ult):'',Math.round(c.prom||0),f&&f.d?Math.round(f.d.neto):'',f?f.motivos.join(' · ').replace(/[🟠🔴📉⏰🧾🤝📍]/gu,'').replace(/\s+/g,' ').trim():'',telsTxt(x),x.dir||'',x.ciu||'',q?mapaUrl(q):''])}));
+    (p.sin||[]).forEach(c=>{const x=ctc(c)||{};rows.push(['SIN DIRECCIÓN','','',c.t.replace(/^\d+\s*/,''),x.c1||'',estTxt(c),c.ult?fecha(c.ult):'',Math.round(c.prom||0),'','',telsTxt(x),'',x.ciu||'',''])});
     xlsx('rutero-mes-'+p.titulo.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g,'-').slice(0,60)+'.xlsx',rows,'Rutero del mes');return}
   const r=e.target.closest('[data-ruta]');
   if(r){const i=+r.dataset.ruta,st=paradasMarcadas(i).map(x=>({n:x.c.t.replace(/^\d+\s*/,''),q:paradaMapa(x.c)})).filter(x=>x.q),box=document.getElementById('rta'+i);
