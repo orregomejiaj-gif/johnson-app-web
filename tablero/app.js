@@ -229,6 +229,40 @@ function tiers(esc_,meta,venta,proy,n=1){
   return `<div class="sc"><table class="tiers"><tr><th>Si llego a</th><th>Debo vender</th><th>Me falta</th><th>Por día desde hoy</th><th>% comisión</th><th>${n>1?'Ganaría c/u':'Ganaría'}</th></tr>${esc_.map(([t,p],i)=>{const req=t*meta,f=Math.max(req-venta,0);return `<tr class="${i===act?'on':''}"><td>${pct(t)}${i===act?' ← nivel en que voy':''}</td><td>${money(req)}</td><td>${money(f)}</td><td>${money(M.rest?f/M.rest:f)}</td><td>${(p*100).toLocaleString('es-CO',{maximumFractionDigits:2})}%</td><td><b>${money(req*p/n)}</b></td></tr>`}).join('')}</table></div>${n>1?`<small>Meta global del punto: si el punto cumple, la comisión total se reparte por igual entre ${n} personas. Si el punto no cumple, nadie comisiona.</small>`:''}`;
 }
 const lider=m=>m.puntos.find(p=>M.lider&&p.p===M.lider.punto);
+
+/* v78 · Rotación de personal comercial: activos e inactivos según ventas (y Empleados si está disponible) */
+var _ROT=null;
+function rotData(){
+  const AH=store.get('asigHist',{}),key=[HS.rows.length,M.corte,M.rows.length,EMPL?EMPL.length:0,JSON.stringify(AH)].join('|');
+  if(_ROT&&_ROT.key===key)return _ROT;
+  const V=new Map(),em=empMap();
+  for(const r of todas(true)){let o=V.get(r.v);if(!o){o={v:r.v,f0:r.f,f1:r.f,y:{},mm:new Set(),n:0};V.set(r.v,o)}
+    if(r.f<o.f0)o.f0=r.f;if(r.f>o.f1)o.f1=r.f;const c=cdia(r.f);o.y[c.y]=(o.y[c.y]||0)+(r.n||0);o.mm.add(c.y*12+c.mo);o.n+=r.n||0}
+  const lista=[...V.values()].filter(o=>o.n>0).map(o=>{const e=em.get(tokKey(o.v)),dias=Math.round(M.corte-o.f1);
+    return {...o,a:areaVend(o.v,AH,null),dias,act:dias<=30,emp:e?(e.activo?'Activo':'Inactivo'):'No aparece',cargo:e?e.cargo:'',meses:o.mm.size}});
+  const ys=[...new Set(lista.flatMap(o=>Object.keys(o.y).map(Number)))].sort(),y0=ys[0];
+  const porAnio=ys.map(y=>{const ven=lista.filter(o=>(o.y[y]||0)>0),ing=y===y0?null:lista.filter(o=>cdia(o.f0).y===y),sal=lista.filter(o=>cdia(o.f1).y===y&&!o.act);
+    return {y,ven:ven.length,ing:ing?ing.length:null,sal:sal.length,rot:ven.length?sal.length/ven.length:0}});
+  const areas=[...new Set(lista.map(o=>o.a))].sort().map(a=>{const L=lista.filter(o=>o.a===a);return {a,act:L.filter(o=>o.act).length,ina:L.filter(o=>!o.act).length,tot:L.length,ven:ys.map(y=>L.filter(o=>(o.y[y]||0)>0).length),sal:ys.map(y=>L.filter(o=>cdia(o.f1).y===y&&!o.act).length)}});
+  return _ROT={key,lista,ys,y0,porAnio,areas};
+}
+function vRot(){
+  if(!HS)return '<div class="card"><p>Cargando el histórico de ventas… este informe se arma cuando termina de descargar.</p></div>';
+  const D=rotData(),f=UI.rot||'',L=D.lista.filter(o=>!f||(f==='act'?o.act:!o.act)).sort((a,b)=>b.f1-a.f1),act=D.lista.filter(o=>o.act).length,ina=D.lista.length-act;
+  const ult=D.porAnio[D.porAnio.length-1],emp=EMPL?EMPL.length:0;
+  const K=`<div class="hero">${kpi('Vendedores activos',nf(act),'con ventas en los últimos 30 días al corte '+fecha(M.corte))}${kpi('Vendedores inactivos',nf(ina),'sin ventas hace más de 30 días')}${kpi('Salidas en '+ult.y,nf(ult.sal),'vendedores que dejaron de vender este año')}${kpi('Rotación '+ult.y,pct(ult.rot),'salidas ÷ vendedores del año')}</div>`;
+  const T1=anTabla(['Año','Vendedores con ventas','Ingresos (primera venta)','Salidas (última venta)','Rotación'],D.porAnio.map(r=>`<tr><td style="text-align:left"><b>${r.y}</b></td><td>${nf(r.ven)}</td><td>${r.ing==null?'—':nf(r.ing)}</td><td>${nf(r.sal)}</td><td>${pct(r.rot)}</td></tr>`),'<p class="lee">Ingresos: la primera venta de la persona cae en ese año ('+D.y0+' no se calcula porque es el primer año del histórico). Salidas: su última venta cae en ese año y hoy está inactiva. Subdistribución no se incluye.</p>');
+  const T2=anTabla(['Área','Activos hoy','Inactivos','Total históricos',...D.ys.map(y=>'Vendían en '+y)],D.areas.map(r=>`<tr><td style="text-align:left">${esc(r.a)}</td><td>${nf(r.act)}</td><td>${nf(r.ina)}</td><td>${nf(r.tot)}</td>${r.ven.map(v=>`<td>${nf(v)}</td>`).join('')}</tr>`));
+  const T3=anTabla(['Vendedor','Área','Estado','Primera venta','Última venta','Días sin vender','Meses con ventas',...D.ys.map(y=>'Venta '+y),'En Empleados'],L.slice(0,200).map(o=>`<tr><td style="text-align:left">${esc(o.v)}</td><td>${esc(o.a)}</td><td>${o.act?'🟢 Activo':'⚪ Inactivo'}</td><td>${fecha(o.f0)}</td><td>${fecha(o.f1)}</td><td>${nf(o.dias)}</td><td>${o.meses}</td>${D.ys.map(y=>`<td>${o.y[y]?short(o.y[y]):'—'}</td>`).join('')}<td>${o.emp}${o.cargo?' · '+esc(o.cargo):''}</td></tr>`),L.length>200?`<p class="lee">Se muestran 200 de ${L.length}; el Excel trae todos.</p>`:'');
+  return `<div class="card"><h3>🔄 Rotación de personal comercial</h3><p class="lee">Se calcula con las ventas de todo el histórico: una persona está <b>activa</b> si vendió en los últimos 30 días antes del corte y <b>inactiva</b> si no. ${emp?`Se cruza con la tabla Empleados (${nf(emp)} registros) para mostrar si sigue activa en nómina.`:'La tabla Empleados no está disponible en esta sesión; el estado sale solo de las ventas.'} El área de cada persona sale de la hoja Asesores y, si no está allí, de Empleados.</p><button class="btn np" data-rotxl="1">⬇ Rotación en Excel</button></div>${K}<div class="card"><h3>Por año</h3>${T1}</div><div class="card"><h3>Por área</h3>${T2}</div><div class="card"><h3>Detalle por vendedor</h3><div class="filters np"><select data-rot="1"><option value="">Todos</option><option value="act"${f==='act'?' selected':''}>Solo activos</option><option value="ina"${f==='ina'?' selected':''}>Solo inactivos</option></select></div>${T3}</div>`;
+}
+function excelRot(){const D=rotData();
+  xlsxMulti('rotacion-personal-comercial',[
+   {hoja:'Por año',rows:[['Año','Vendedores con ventas','Ingresos','Salidas','Rotación'],...D.porAnio.map(r=>[r.y,r.ven,r.ing==null?'':r.ing,r.sal,+r.rot.toFixed(4)])]},
+   {hoja:'Por área',rows:[['Área','Activos hoy','Inactivos','Total',...D.ys.map(y=>'Vendían '+y),...D.ys.map(y=>'Salieron '+y)],...D.areas.map(r=>[r.a,r.act,r.ina,r.tot,...r.ven,...r.sal])]},
+   {hoja:'Vendedores',rows:[['Vendedor','Área','Estado','Primera venta','Última venta','Días sin vender','Meses con ventas',...D.ys.map(y=>'Venta '+y),'En Empleados','Cargo'],...D.lista.sort((a,b)=>b.f1-a.f1).map(o=>[o.v,o.a,o.act?'Activo':'Inactivo',fecha(o.f0),fecha(o.f1),o.dias,o.meses,...D.ys.map(y=>Math.round(o.y[y]||0)),o.emp,o.cargo])]}])}
+document.addEventListener('click',e=>{if(e.target.closest('[data-rotxl]')&&HS)excelRot()});
+document.addEventListener('change',e=>{if(e.target.dataset?.rot!==undefined){UI.rot=e.target.value;render(true)}});
 function vAsesores(){
   const m=model();
   const ls=m.lineas.filter(l=>(!UI.ar||l.p===UI.ar)&&(!UI.as||l.key===UI.as)&&(!UI.estado||l.est[0]===UI.estado)).sort((a,b)=>(a.pp||0)-(b.pp||0));
@@ -335,14 +369,14 @@ function render(keep){
   pintarFiltros();
   const urg=alertas().filter(a=>a.sev===1).length;UI.urg=urg;
   pintarNav();
-  $('#view').innerHTML={informe:vInforme,cresumen:vCartera,top:vTop,anios:vAnios,cbuscar:vBuscar,bprod:vBProd,enlaces:vEnlaces,ccontacto:vContacto,cventas:vVentas,dia:vDia,precios:vPrecios,alertas:vAlertas,diario:vDiario,ayer:vAyer,semanal:vSemanal,semanas:vSemanas,comp:vComp,prod:vProd,calidad:vCalidad,carta:vCarta,plan:vPlan,promesas:vPromesas,cierres:vCierres,accesos:vAccesos,vform:vVform,vlista:vVlista,turnos:vTurnos,kresumen:vKres,kclientes:vKcli,kvendedor:vKven,krevisar:vKrev,cequipo:vEquipo,cescala:vEscala,filtro:vFiltro,vamos:vVamos,deber:vDeber,proy:vProy,brechas:vBrechas,asesores:vAsesores,consultas:vConsultas,metas:vMetas}[hayMeta()&&seccion(UI.tab)==='meta'&&!['consultas','metas'].includes(UI.tab)?'filtro':UI.tab]();
+  $('#view').innerHTML={informe:vInforme,cresumen:vCartera,top:vTop,anios:vAnios,cbuscar:vBuscar,bprod:vBProd,enlaces:vEnlaces,ccontacto:vContacto,cventas:vVentas,dia:vDia,precios:vPrecios,alertas:vAlertas,diario:vDiario,ayer:vAyer,semanal:vSemanal,semanas:vSemanas,comp:vComp,prod:vProd,calidad:vCalidad,carta:vCarta,plan:vPlan,promesas:vPromesas,cierres:vCierres,accesos:vAccesos,vform:vVform,vlista:vVlista,turnos:vTurnos,kresumen:vKres,kclientes:vKcli,kvendedor:vKven,krevisar:vKrev,cequipo:vEquipo,cescala:vEscala,filtro:vFiltro,vamos:vVamos,deber:vDeber,proy:vProy,brechas:vBrechas,asesores:vAsesores,rot:vRot,consultas:vConsultas,metas:vMetas}[hayMeta()&&seccion(UI.tab)==='meta'&&!['consultas','metas','rot'].includes(UI.tab)?'filtro':UI.tab]();
   if(seccion(UI.tab)==='comisiones')$('#view').insertAdjacentHTML('afterbegin','<div class="card warn" id="avcom"><p>⚠️ <b>Estos valores son aproximados.</b> Podrían tener cambios en el proceso de liquidación según las políticas establecidas.</p></div>');
   marcarSeleccion();
   contactosEnListas();colapsables();
   graficasAnchas();
   if(UI.tab==='turnos')pintarMapaTurnos();
 }
-const SEC={meta:['Seguimiento de meta mensual','Cómo va el mes en curso',{vamos:'📍 Cómo vamos',deber:'🎯 Cómo deberíamos ir',proy:'📈 Proyección',brechas:'⚠️ Brechas',carta:'✉️ Carta de metas',alertas:'🔔 Alertas',diario:'📅 Día a día',ayer:'🕘 Días anteriores',semanal:'📆 Semanal',semanas:'🗓️ Lectura por semanas',comp:'📊 Comparativo',prod:'🏆 Productos',asesores:'👥 Asesores',informe:'🖨️ Informe',consultas:'🔎 Consultas',metas:'🎯 Meta diaria',calidad:'🩺 Calidad de datos'}],
+const SEC={meta:['Seguimiento de meta mensual','Cómo va el mes en curso',{vamos:'📍 Cómo vamos',deber:'🎯 Cómo deberíamos ir',proy:'📈 Proyección',brechas:'⚠️ Brechas',carta:'✉️ Carta de metas',alertas:'🔔 Alertas',diario:'📅 Día a día',ayer:'🕘 Días anteriores',semanal:'📆 Semanal',semanas:'🗓️ Lectura por semanas',comp:'📊 Comparativo',prod:'🏆 Productos',asesores:'👥 Asesores',rot:'🔄 Rotación de personal',informe:'🖨️ Informe',consultas:'🔎 Consultas',metas:'🎯 Meta diaria',calidad:'🩺 Calidad de datos'}],
   clientes:['Comportamiento de clientes','Todo el año, cliente por cliente',{cresumen:'📊 Comportamiento clientes',top:'🏆 Top clientes',anios:'📅 Comparativo anual',cbuscar:'🔎 Buscar cliente',bprod:'📦 Buscar producto',enlaces:'🔗 Enlazar clientes',ccontacto:'📞 A quién contactar',cventas:'📈 Ventas por mes',dia:'🗓️ Buscar un día',precios:'💲 Uso de precios',plan:'🗺️ Plan de visitas'}],
   comisiones:['Comisiones','Cuánto se gana y cómo subir',{cequipo:'💰 Equipo por área',cescala:'🪜 Escala y simulador',cierres:'📚 Cierres de mes',accesos:'📤 Publicar resúmenes'}],
   cartera:['Cartera','Lo que nos deben los clientes',{kresumen:'📊 Resumen de cartera',kclientes:'👥 Clientes que deben',kvendedor:'🧑‍💼 Por vendedor y área',krevisar:'⚠️ Por revisar',promesas:'🤝 Promesas'}],
@@ -1846,12 +1880,34 @@ let _AN=null;
 const nf=n=>Math.round(n||0).toLocaleString('es-CO');
 const vr=(a,b)=>b>0?a/b-1:null;
 const cdia=(()=>{const m=new Map();return s=>{let r=m.get(s);if(!r){const d=new Date(Math.round((s-25569)*864e5));r={y:d.getUTCFullYear(),mo:d.getUTCMonth(),dd:d.getUTCDate(),wd:d.getUTCDay()};m.set(s,r)}return r}})();
+/* v78 · Empleados (Supabase) y área por vendedor: los históricos se cruzan por ÁREA, no por asesor */
+var EMPL=null,_EMPM=null,_EMPK=null;
+const tokKey=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+async function loadEmp(){
+  const k=await sesionApp();if(!k)return false;
+  const r=await fetch(SUPA_U+'/rest/v1/empleados?select=*',{headers:{apikey:SUPA_K,Authorization:'Bearer '+k}});
+  if(!r.ok)throw new Error('Supabase empleados: '+r.status);
+  const a=await r.json(),g=(x,re)=>{const k=Object.keys(x).find(c=>re.test(c));return k?x[k]:null};
+  EMPL=a.map(x=>{const nom=x.nombre||x.nombres||x.name||x.empleado||g(x,/^nombre/i)||'',est=String(x.estado||x.status||'');
+    return {n:String(nom),area:String(x.area||x['área']||x.punto||x.dependencia||g(x,/^[aá]rea/i)||''),cargo:String(x.cargo||x.rol||''),activo:x.activo!==undefined&&x.activo!==null?!!x.activo&&!/inactiv|retir|desactiv/i.test(est):!/inactiv|retir|desactiv/i.test(est),ingreso:g(x,/ingreso|inicio/i),retiro:g(x,/retiro|salida|fin_/i)}}).filter(x=>x.n);
+  _EMPM=null;return EMPL.length>0;
+}
+function empMap(){if(_EMPM&&_EMPK===EMPL)return _EMPM;const m=new Map();(EMPL||[]).forEach(e=>{const k=tokKey(e.n),o=m.get(k);if(!o||(e.activo&&!o.activo))m.set(k,e)});_EMPK=EMPL;return _EMPM=m}
+function areaPunto(a){
+  const t=String(a||'').trim();if(!t)return '';const k=tokKey(t).replace(/ /g,'');
+  const ps=(M&&M.puntos||[]).map(p=>p.p),h=ps.find(p=>tokKey(p).replace(/ /g,'')===k)||ps.find(p=>{const q=tokKey(p).replace(/ /g,'');return q.length>3&&(q.includes(k)||k.includes(q))});
+  return h||t.toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+}
+function areaVend(v,AH,o){
+  const e=empMap().get(tokKey(v));
+  return (M.asig&&M.asig.get(v))||(AH&&AH[v])||(e&&e.area&&areaPunto(e.area))||o?.a||'Sin punto asignado';
+}
 function anData(){
-  const AH=store.get('asigHist',{}),own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||'',JSON.stringify(AH)].join('|');
+  const AH=store.get('asigHist',{}),own=duenos(),key=[HS.rows.length,M.corte,M.rows.length,LMAP.size,UI.ar||'',UI.as||'',JSON.stringify(AH),EMPL?EMPL.length:0].join('|');
   if(_AN&&_AN.key===key)return _AN;
   const cd=cdia(M.corte),recs=[];
   for(const r of todas(true)){const o=own.get(r.v);if(UI.ar&&o?.a!==UI.ar)continue;if(UI.as&&o?.k!==UI.as)continue;
-    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:(M.asig&&M.asig.get(r.v))||AH[r.v]||o?.a||'Sin punto asignado',t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
+    const c=cdia(r.f);recs.push({y:c.y,mo:c.mo,dd:c.dd,wd:c.wd,f:r.f,v:r.v,a:areaVend(r.v,AH,o),t:r.t,q:r.q||0,n:r.n||0,doc:r.doc||'',cod:String(r.d||'').trim().split(/\s+/)[0]||'?',d:String(r.d||''),ck:anon(r.t)?'':cid(r.t)})}
   const ys=[...new Set(recs.map(r=>r.y))].sort();
   return _AN={key,recs,ys,cm:cd.mo,cd:cd.dd,ya:cd.y};
 }
@@ -1953,7 +2009,7 @@ function anAreas({AG,A,B,a,b,col,S}){
   const ordena=S.ord||'b';if(ordena==='d')ve.sort((x,y)=>y.d-x.d);else if(ordena==='dn')ve.sort((x,y)=>x.d-y.d);
   const TV=anTabla(['Asesor','Área actual del asesor',A,B,'Cambio $','Cambio %','Part. '+B],ve.slice(0,40).map(o=>anFila([`<a href="#" data-andr="ase|${esc(o.k)}">${esc(o.k)}</a>`,esc(own.get(o.k)?.a||'(ya no está / sin área)'),money(o.a),money(o.b),(o.d>=0?'+':'−')+short(Math.abs(o.d)),flecha(o.v),pct(o.b/tb)])));
   const ord=`<label>Ordenar asesores por <select data-an="ord">${[['b','Venta '+B],['d','Mayor crecimiento $'],['dn','Mayor caída $']].map(([v,t])=>`<option value="${v}" ${ordena===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  const AH=store.get('asigHist',{}),sinP=mk(a.ven,b.ven).filter(o=>(o.a||o.b)&&!(M.asig&&M.asig.get(o.k))&&!AH[o.k]&&!own.get(o.k)).sort((x,y)=>y.a+y.b-x.a-x.b).slice(0,25),pts=[...new Set([...(M.asig?M.asig.values():[])])].sort();
+  const AH=store.get('asigHist',{}),sinP=mk(a.ven,b.ven).filter(o=>(o.a||o.b)&&areaVend(o.k,AH,own.get(o.k))==='Sin punto asignado').sort((x,y)=>y.a+y.b-x.a-x.b).slice(0,25),pts=[...new Set([...(M.asig?M.asig.values():[])])].sort();
   const asigC=sinP.length?`<div class="card warn"><h3>Vendedores sin punto asignado (${sinP.length})</h3><p class="nota">Estos vendedores no están en la hoja «Asesores» del Excel (por ejemplo, asesores que ya no trabajan). Su venta no se puede ubicar en un punto. Si usted sabe a qué punto pertenecían, asígnelo aquí y el comparativo los cuenta en ese punto (queda guardado en este navegador).</p>${anTabla(['Vendedor',A,B,'Asignar a'],sinP.map(o=>anFila([esc(o.k),money(o.a),money(o.b),`<select data-anasig="${esc(o.k)}"><option value="">Elegir punto…</option>${pts.map(p=>`<option>${esc(p)}</option>`).join('')}</select>`])))}</div>`:'';
   return asigC+`<div class="card"><h3>Por punto de venta</h3>${TA}<p class="nota">Igual que en el reporte de ventas: cada venta cuenta en el punto que la hoja «Asesores» del Excel le asigna al vendedor (venta neta, con devoluciones), y se aplica igual a todos los años. Los vendedores que no están en esa hoja aparecen como «Sin punto asignado», como «sin asignar» en el reporte. No incluye Subdistribución.</p></div><div class="card"><h3>Por asesor (los 40 mayores)</h3>${ord}${TV}</div>`;
 }
@@ -2449,6 +2505,7 @@ async function sincronizar(){
     if(!ocupado&&vistos.act!==act.id+act.modifiedTime){status('Descargando '+act.name+'…');const f=await bajar(act);if(await load(f)){vistos.act=act.id+act.modifiedTime;!limitado()&&await copia('put','act',{blob:f,name:f.name,ver:vistos.act,fecha:act.modifiedTime})}}
     if(!cont&&!CONT)CONTERR='El servicio de Drive todavía no entrega el archivo «listado contactos clientes». Coordinación debe autorizarlo en el servicio (cambio pendiente).';
     if(!ocupado&&cont&&M&&vistos.cont!==cont.id+cont.modifiedTime){try{status('Descargando los contactos de clientes…');const f=await bajar(cont);if(await loadContactos(f)){vistos.cont=cont.id+cont.modifiedTime;render(true)}}catch(e){console.error(e);CONTERR='No se pudo leer el archivo de contactos: '+e.message}}
+    if(!ocupado&&M&&!limitado()&&!EMPL&&(Date.now()-(vistos.empT||0)>6e5)){vistos.empT=Date.now();try{if(await loadEmp())render(true)}catch(e){console.error(e)}}
     if(!ocupado&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&(Date.now()-(vistos.invT||0)>6e5||!INV)){vistos.invT=Date.now();try{if(await loadInvSupa())render(true)}catch(e){console.error(e);if(!INV)INVERR=e.message}}
     if(!ocupado&&inv&&M&&!limitado()&&(!INV||INV.name!=='inventario en Supabase')&&vistos.inv!==inv.id+inv.modifiedTime){try{const f=await bajar(inv);if(await loadInv(f)){vistos.inv=inv.id+inv.modifiedTime;render(true)}}catch(e){console.error(e);INVERR=e.message}}
     if(!ocupado&&his&&M&&vistos.his!==hver){const fl=[],mal=[];
